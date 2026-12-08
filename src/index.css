@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #FAF8F5;
+  --bg-card: #FFFFFF;
+  --bg-subtle: #F3EFE8;
+  --border-card: #EAE4DC;
+  --text-primary: #1C1917;
+  --text-secondary: #57534E;
+  --accent-saffron: #B45309; /* >= 4.5:1 on #FAF8F5 & #FFFFFF */
+  --accent-saffron-fill: #D97706;
+  --accent-saffron-soft: rgba(217, 119, 6, 0.12);
+  --accent-kumkum: #C2410C;
+  --accent-kumkum-soft: rgba(194, 65, 12, 0.12);
+  --accent-sage: #15803D;
+  --accent-sage-soft: rgba(21, 128, 61, 0.12);
+  --chrome-bg: rgba(250, 248, 245, 0.78);
+  --chrome-highlight: rgba(255, 255, 255, 0.75);
+
+  --safe-area-inset-top: 0px;
+  --safe-area-inset-bottom: 0px;
+  --keyboard-inset-height: 0px;
+}
+
+.dark {
+  --bg-canvas: #0B0F19;
+  --bg-card: #131A2A;
+  --bg-subtle: #1A2235;
+  --border-card: #1E293B;
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --accent-saffron: #F59E0B;
+  --accent-saffron-fill: #D97706;
+  --accent-saffron-soft: rgba(245, 158, 11, 0.16);
+  --accent-kumkum: #FB923C;
+  --accent-kumkum-soft: rgba(234, 88, 12, 0.18);
+  --accent-sage: #4ADE80;
+  --accent-sage-soft: rgba(34, 197, 94, 0.16);
+  --chrome-bg: rgba(11, 15, 25, 0.80);
+  --chrome-highlight: rgba(255, 255, 255, 0.08);
+}
+
+html,
+body,
+#root {
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Optical Typography (apple-design §15) */
+.font-serif-editorial {
+  font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+  font-optical-sizing: auto;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Minimum 44x44px touch target helper */
+.tap-target {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Instant pointer-down tactile feedback (apple-design §1) */
+.pressable {
+  cursor: pointer;
+  transition: transform 100ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease;
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Translucent floating chrome with specular highlight (apple-design §12) */
+.chrome-translucent {
+  background-color: var(--chrome-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: inset 0 1px 0 0 var(--chrome-highlight);
+}
+
+/* Safe area padding helpers */
+.pt-safe {
+  padding-top: max(12px, var(--safe-area-inset-top));
+}
+
+.pb-safe {
+  padding-bottom: max(12px, var(--safe-area-inset-bottom));
+}
+
+.pb-keyboard-safe {
+  padding-bottom: calc(max(8px, var(--safe-area-inset-bottom)) + var(--keyboard-inset-height));
+}
+
+/* 180ms Cross-Fade for North / South Indian Kundli */
+@keyframes chartFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.chart-crossfade {
+  animation: chartFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Accessibility & Reduced Motion / Transparency / Contrast (apple-design §14) */
+@media (prefers-reduced-motion: reduce) {
+  .pressable,
+  .chart-crossfade {
+    animation: none !important;
+    transition: opacity 180ms ease !important;
+  }
+  .pressable:active:not(:disabled) {
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .chrome-translucent {
+    background-color: var(--bg-card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border-card: #A8A29E;
+    --text-secondary: #292524;
+  }
+  .dark {
+    --border-card: #475569;
+    --text-secondary: #E2E8F0;
+  }
+}
+
+/* Print-Ready A4 Janam Kundli PDF Dossier */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+  html,
+  body,
+  #root {
+    height: auto !important;
+    max-height: none !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    overflow: visible !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-card {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    border: 1px solid #000000 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}
+
+.print-only {
+  display: none;
+}

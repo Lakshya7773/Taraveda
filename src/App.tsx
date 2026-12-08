@@ -1,0 +1,303 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Calendar,
+  Compass,
+  Heart,
+  MessageSquare,
+  Moon,
+  Plus,
+  Sparkles,
+  Sun,
+  Trash2,
+  UserCheck,
+} from 'lucide-react';
+import type { BirthProfile, ChartConfig } from './lib/jyotishTypes';
+import { computeKundliChart } from './lib/jyotishEngine';
+import {
+  deleteProfile,
+  getActiveProfileId,
+  getChartConfigPref,
+  getChartStylePref,
+  getThemePref,
+  loadProfiles,
+  saveProfile,
+  setActiveProfileId,
+  setChartConfigPref,
+  setChartStylePref,
+  setThemePref,
+} from './lib/storage';
+import { IntakeFlow } from './components/IntakeFlow';
+import { TodayTab } from './components/TodayTab';
+import { KundliTab } from './components/KundliTab';
+import { RishiTab } from './components/RishiTab';
+import { MatchTab } from './components/MatchTab';
+import { TimelineCalendarView } from './components/TimelineCalendarView';
+
+type MainTab = 'today' | 'timeline' | 'kundli' | 'rishi' | 'match';
+
+export const App: React.FC = () => {
+  const [profiles, setProfiles] = useState<BirthProfile[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(() => getActiveProfileId());
+  const [showIntake, setShowIntake] = useState(false);
+  const [activeTab, setActiveTab] = useState<MainTab>('today');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => getThemePref());
+  const [chartStyle, setChartStyle] = useState<'north' | 'south'>(() => getChartStylePref());
+  const [config, setConfig] = useState<ChartConfig>(() => getChartConfigPref());
+  const [rishiPrefill, setRishiPrefill] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadProfiles().then((list) => {
+      setProfiles(list);
+      if (list.length > 0 && (!activeId || !list.some((p) => p.id === activeId))) {
+        setActiveId(list[0].id);
+        setActiveProfileId(list[0].id);
+      }
+      setLoaded(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+    setThemePref(theme);
+  }, [theme]);
+
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.id === activeId) ?? profiles[0] ?? null,
+    [profiles, activeId]
+  );
+
+  const chart = useMemo(() => {
+    if (!activeProfile) return null;
+    return computeKundliChart(activeProfile, config);
+  }, [activeProfile, config]);
+
+  const handleAddProfile = async (profile: BirthProfile) => {
+    const next = await saveProfile(profile);
+    setProfiles(next);
+    setActiveId(profile.id);
+    setActiveProfileId(profile.id);
+    setShowIntake(false);
+    setActiveTab('kundli');
+  };
+
+  const handleDeleteProfile = async (id: string) => {
+    const next = await deleteProfile(id);
+    setProfiles(next);
+    const nextActive = next[0]?.id ?? null;
+    setActiveId(nextActive);
+    setActiveProfileId(nextActive);
+  };
+
+  const handleLockRectifiedTime = async (time: string, reason: string) => {
+    if (!activeProfile) return;
+    const updated: BirthProfile = {
+      ...activeProfile,
+      rectifiedTime: time,
+      rectifiedReason: reason,
+    };
+    const next = await saveProfile(updated);
+    setProfiles(next);
+  };
+
+  if (!loaded) {
+    return (
+      <div className="h-[100dvh] flex items-center justify-center">
+        <Sparkles className="w-6 h-6 animate-pulse" style={{ color: 'var(--accent-saffron)' }} />
+      </div>
+    );
+  }
+
+  if (showIntake || !activeProfile || !chart) {
+    return (
+      <div className="h-[100dvh] overflow-y-auto pt-safe pb-safe">
+        <IntakeFlow
+          existingCount={profiles.length}
+          onComplete={handleAddProfile}
+          onCancel={profiles.length > 0 ? () => setShowIntake(false) : undefined}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden">
+      {/* Top Translucent App Bar */}
+      <header
+        className="pt-safe px-4 pb-2.5 border-b shrink-0 no-print chrome-translucent z-20"
+        style={{ borderColor: 'var(--border-card)' }}
+      >
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: 'var(--accent-saffron-soft)', color: 'var(--accent-saffron)' }}
+            >
+              <Sparkles className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-serif-editorial text-lg font-semibold leading-none truncate">
+                TaraVeda
+              </div>
+              <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {activeProfile.name} • {chart.lagna.rashiName.split(' ')[0]} Lagna
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {profiles.length < 4 && (
+              <button
+                type="button"
+                onClick={() => setShowIntake(true)}
+                className="tap-target pressable px-3 rounded-xl border text-xs font-semibold flex items-center gap-1"
+                style={{ borderColor: 'var(--border-card)', color: 'var(--text-primary)' }}
+                aria-label="Add family chart"
+              >
+                <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                <span className="hidden sm:inline">Add</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              className="tap-target pressable rounded-xl border flex items-center justify-center"
+              style={{ borderColor: 'var(--border-card)', color: 'var(--text-primary)' }}
+              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+            >
+              {theme === 'light' ? (
+                <Moon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Sun className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Household Profile Switcher (up to 4) */}
+        {profiles.length > 0 && (
+          <div className="max-w-2xl mx-auto flex items-center gap-1.5 overflow-x-auto mt-2 pb-0.5">
+            {profiles.map((p) => {
+              const isAct = p.id === activeProfile.id;
+              return (
+                <div
+                  key={p.id}
+                  className="flex items-center rounded-full border shrink-0 overflow-hidden"
+                  style={{
+                    backgroundColor: isAct ? 'var(--accent-saffron-soft)' : 'var(--bg-card)',
+                    borderColor: isAct ? 'var(--accent-saffron)' : 'var(--border-card)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveId(p.id);
+                      setActiveProfileId(p.id);
+                    }}
+                    aria-pressed={isAct}
+                    className="pressable px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 min-h-[44px]"
+                    style={{ color: isAct ? 'var(--accent-saffron)' : 'var(--text-primary)' }}
+                  >
+                    <UserCheck className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    {p.name}
+                  </button>
+                  {profiles.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteProfile(p.id)}
+                      className="pressable pr-3 pl-2 py-1.5 text-xs opacity-60 hover:opacity-100 min-h-[44px] min-w-[44px] flex items-center justify-center"
+                      aria-label={`Remove ${p.name}`}
+                    >
+                      <Trash2 className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 overflow-y-auto px-4 pt-4">
+        <div className="max-w-2xl mx-auto h-full">
+          {activeTab === 'today' && <TodayTab profile={activeProfile} chart={chart} />}
+          {activeTab === 'timeline' && <TimelineCalendarView profile={activeProfile} chart={chart} />}
+          {activeTab === 'kundli' && (
+            <KundliTab
+              profile={activeProfile}
+              chart={chart}
+              chartStyle={chartStyle}
+              onChartStyleChange={(st) => {
+                setChartStyle(st);
+                setChartStylePref(st);
+              }}
+              config={config}
+              onConfigChange={(cfg) => {
+                setConfig(cfg);
+                setChartConfigPref(cfg);
+              }}
+              onLockRectifiedTime={handleLockRectifiedTime}
+              onAskRishiAboutHouse={(houseNumber) => {
+                setRishiPrefill(`Explain House ${houseNumber} in my birth chart.`);
+                setActiveTab('rishi');
+              }}
+            />
+          )}
+          {activeTab === 'rishi' && (
+            <RishiTab
+              profile={activeProfile}
+              chart={chart}
+              prefillQuery={rishiPrefill}
+              onConsumePrefill={() => setRishiPrefill(null)}
+            />
+          )}
+          {activeTab === 'match' && (
+            <MatchTab activeProfile={activeProfile} profiles={profiles} config={config} />
+          )}
+        </div>
+      </main>
+
+      {/* Bottom Translucent Navigation Bar */}
+      <nav
+        aria-label="Primary Navigation"
+        className="border-t px-2 pt-1.5 pb-safe shrink-0 no-print chrome-translucent z-20"
+        style={{ borderColor: 'var(--border-card)' }}
+      >
+        <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1">
+          {(
+            [
+              { id: 'today', label: 'Today', icon: Sun },
+              { id: 'timeline', label: 'Timeline', icon: Calendar },
+              { id: 'kundli', label: 'Kundli', icon: Compass },
+              { id: 'rishi', label: 'Rishi-1', icon: MessageSquare },
+              { id: 'match', label: 'Match', icon: Heart },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                aria-current={active ? 'page' : undefined}
+                className="tap-target pressable flex flex-col items-center justify-center py-1 rounded-xl"
+                style={{
+                  color: active ? 'var(--accent-saffron)' : 'var(--text-secondary)',
+                  backgroundColor: active ? 'var(--accent-saffron-soft)' : 'transparent',
+                }}
+              >
+                <Icon className="w-5 h-5" strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
+                <span className="text-[11px] font-semibold mt-0.5 tracking-wide">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+};
+export default App;

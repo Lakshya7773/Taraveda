@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Centered inside 66x66dp safe zone (bounds x:21..87, y:21..87) -->
+    <!-- Outer Kundli diamond -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D97706"
+        android:strokeWidth="3.2"
+        android:strokeLineJoin="round"
+        android:pathData="M54,24 L84,54 L54,84 L24,54 Z" />
+    <!-- Inner sacred geometry star / lotus -->
+    <path
+        android:fillColor="#D97706"
+        android:pathData="M54,34 L59.5,48.5 L74,54 L59.5,59.5 L54,74 L48.5,59.5 L34,54 L48.5,48.5 Z" />
+    <!-- Central bindu -->
+    <path
+        android:fillColor="#FAF8F5"
+        android:pathData="M54,50 A4,4 0 1,1 53.99,50 Z" />
+</vector>
