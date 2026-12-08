@@ -1,0 +1,178 @@
+name: Build TaraVeda Signed APK (API 36)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Signed Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Clear Stale Gradle Caches
+        run: rm -rf ~/.gradle/caches
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java JDK 21 (Capacitor 8 Requirement)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK (API 36)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: Install, Verify Ephemeris & Build Web Bundle
+        run: |
+          npm install
+          npx tsc --noEmit
+          npm run test:ephemeris
+          npm run build
+
+      - name: Initialize & Sync Capacitor 8 Android
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Enforce API 36, Adaptive Icons & Safe-Area Insets
+        run: |
+          python3 - << 'EOF'
+          import os, re
+
+          nl = chr(10)
+          res_dir = "android/app/src/main/res"
+          anydpi_dir = os.path.join(res_dir, "mipmap-anydpi-v26")
+          drawable_dir = os.path.join(res_dir, "drawable")
+          values_dir = os.path.join(res_dir, "values")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          os.makedirs(drawable_dir, exist_ok=True)
+          os.makedirs(values_dir, exist_ok=True)
+
+          # Adaptive Launcher Icons
+          adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+              <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>
+          </adaptive-icon>
+          '''
+          open(os.path.join(anydpi_dir, "ic_launcher.xml"), "w").write(adaptive_xml)
+          open(os.path.join(anydpi_dir, "ic_launcher_round.xml"), "w").write(adaptive_xml)
+          open(os.path.join(values_dir, "ic_launcher_background.xml"), "w").write(
+              '<?xml version="1.0" encoding="utf-8"?>' + nl +
+              '<resources><color name="ic_launcher_background">#FAF8F5</color></resources>' + nl
+          )
+
+          foreground_vector = '''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:pathData="M54,24 L84,54 L54,84 L24,54 Z" android:strokeColor="#D97706" android:strokeWidth="3.5" android:fillColor="#00000000"/>
+              <path android:pathData="M33,33 L75,33 L75,75 L33,75 Z" android:strokeColor="#C2410C" android:strokeWidth="2.4" android:fillColor="#00000000"/>
+              <path android:pathData="M54,47 A7,7 0 1,1 53.99,47 Z" android:fillColor="#D97706"/>
+          </vector>
+          '''
+          open(os.path.join(drawable_dir, "ic_launcher_foreground.xml"), "w").write(foreground_vector)
+
+          monochrome_vector = '''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:pathData="M54,24 L84,54 L54,84 L24,54 Z" android:strokeColor="#000000" android:strokeWidth="3.5" android:fillColor="#00000000"/>
+              <path android:pathData="M33,33 L75,33 L75,75 L33,75 Z" android:strokeColor="#000000" android:strokeWidth="2.4" android:fillColor="#00000000"/>
+              <path android:pathData="M54,47 A7,7 0 1,1 53.99,47 Z" android:fillColor="#000000"/>
+          </vector>
+          '''
+          open(os.path.join(drawable_dir, "ic_launcher_monochrome.xml"), "w").write(monochrome_vector)
+
+          # Target SDK 36
+          vars_path = "android/variables.gradle"
+          if os.path.exists(vars_path):
+              txt = open(vars_path).read()
+              txt = re.sub(r"compileSdkVersion\s*=\s*\d+", "compileSdkVersion = 36", txt)
+              txt = re.sub(r"targetSdkVersion\s*=\s*\d+", "targetSdkVersion = 36", txt)
+              txt = re.sub(r"minSdkVersion\s*=\s*\d+", "minSdkVersion = 24", txt)
+              open(vars_path, "w").write(txt)
+          EOF
+
+      - name: Configure Release Signing Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p android/app/keystore
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/keystore/taraveda-release.jks
+          else
+            KEYSTORE_PASSWORD="TaraVeda2026#Vault"
+            KEY_ALIAS="taraveda-upload"
+            KEY_PASSWORD="TaraVeda2026#Vault"
+            keytool -genkeypair -v -keystore android/app/keystore/taraveda-release.jks \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -dname "CN=TaraVeda, OU=Capexa Technologies, O=TaraVeda, L=Nathdwara, ST=Rajasthan, C=IN"
+          fi
+
+          cat << EOF >> android/app/build.gradle
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("keystore/taraveda-release.jks")
+                      storePassword "${KEYSTORE_PASSWORD:-TaraVeda2026#Vault}"
+                      keyAlias "${KEY_ALIAS:-taraveda-upload}"
+                      keyPassword "${KEY_PASSWORD:-TaraVeda2026#Vault}"
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled true
+                      shrinkResources true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                  }
+              }
+          }
+          EOF
+
+      - name: Compile Signed Release APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Publish Signed APK to Private GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="apk-v2.0-build-${{ github.run_number }}"
+          gh release create "$TAG" \
+            "android/app/build/outputs/apk/release/app-release.apk#taraveda-v2.0-signed.apk" \
+            --title "TaraVeda Signed APK ($TAG)" \
+            --notes "Signed Android 16 (API 36) APK built from main with DE440 ephemeris, Shodashvarga D1-D60, Triple-Dasha, and Timeline."
+
+      - name: Clean Gradle Caches Post-Build
+        if: always()
+        run: rm -rf ~/.gradle/caches
