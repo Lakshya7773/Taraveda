@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Clock, MapPin, Sparkles, User, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock, MapPin, User, Users } from 'lucide-react';
+import { BrandMark } from './BrandMark';
 import type { BirthProfile, CandidateTime, CityRecord, Gender } from '../lib/jyotishTypes';
 import { searchIndianCities } from '../lib/allIndianCities';
 
@@ -79,7 +80,7 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
               className="w-9 h-9 rounded-xl flex items-center justify-center"
               style={{ backgroundColor: 'var(--accent-saffron-soft)', color: 'var(--accent-saffron)' }}
             >
-              <Sparkles className="w-5 h-5" />
+              <BrandMark size={22} />
             </div>
             <div>
               <h1 className="font-serif-editorial text-xl font-semibold leading-tight">

@@ -6,7 +6,6 @@ import {
   Moon,
   Plus,
   ShieldCheck,
-  Sparkles,
   Sun,
   Trash2,
   UserCheck,
@@ -33,6 +32,7 @@ import { RishiTab } from './components/RishiTab';
 import { TimelineCalendarView } from './components/TimelineCalendarView';
 import { Rishi1TraceDrawer } from './components/rishi1/Rishi1TraceDrawer';
 import { SpringBottomSheet } from './components/SpringBottomSheet';
+import { BrandMark } from './components/BrandMark';
 import { evaluateRishi1PlaybookClient } from './lib/rishi1Playbook';
 import { purgeAllSovereignData } from './lib/offlineCache';
 
@@ -124,7 +124,7 @@ export const App: React.FC = () => {
   if (!loaded) {
     return (
       <div className="h-[100dvh] flex items-center justify-center">
-        <Sparkles className="w-6 h-6 animate-pulse" style={{ color: 'var(--accent-saffron)' }} />
+        <BrandMark size={28} className="animate-pulse" />
       </div>
     );
   }
@@ -154,7 +154,7 @@ export const App: React.FC = () => {
               className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
               style={{ backgroundColor: 'var(--accent-saffron-soft)', color: 'var(--accent-saffron)' }}
             >
-              <Sparkles className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <BrandMark size={20} />
             </div>
             <div className="min-w-0">
               <div className="font-serif-editorial text-lg font-semibold leading-none truncate">
