@@ -1,9 +1,12 @@
-name: Build Android APK (API 36)
+name: Build & Release Android APK (API 36)
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -49,14 +52,46 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug assembleRelease --no-daemon
 
+      - name: Sign Release APK for Direct Install
+        run: |
+          mkdir -p release-apks
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-apks/TaraVeda-debug.apk
+          keytool -genkey -v -keystore /tmp/taraveda-release.keystore \
+            -alias taraveda -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass taraveda123 -keypass taraveda123 \
+            -dname "CN=TaraVeda,O=Capexa Technologies,C=IN"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            release-apks/TaraVeda-release-aligned.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks /tmp/taraveda-release.keystore \
+            --ks-pass pass:taraveda123 \
+            --key-pass pass:taraveda123 \
+            --ks-key-alias taraveda \
+            --out release-apks/TaraVeda-release.apk \
+            release-apks/TaraVeda-release-aligned.apk
+          rm -f release-apks/TaraVeda-release-aligned.apk /tmp/taraveda-release.keystore
+
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: taraveda-android-apk
-          path: |
-            android/app/build/outputs/apk/debug/*.apk
-            android/app/build/outputs/apk/release/*.apk
+          path: release-apks/*.apk
           retention-days: 7
+
+      - name: Publish GitHub Release with APK Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: TaraVeda v1.0.${{ github.run_number }} (Offline JPL DE440)
+          body: |
+            Automated Android APK build (`API 36`) from commit `${{ github.sha }}`.
+            - `TaraVeda-release.apk`: Signed offline-first APK (zero login, zero internet permission, JPL DE440 + Rishi-1 v3.0)
+            - `TaraVeda-debug.apk`: Debug build for ADB testing
+          files: |
+            release-apks/TaraVeda-release.apk
+            release-apks/TaraVeda-debug.apk
+          generate_release_notes: true
 
       - name: Cleanup Gradle caches
         if: always()
