@@ -129,7 +129,9 @@ async function runAuditForViewport(browser, viewport) {
   await partnerCity.fill('Varanasi');
   await page.getByRole('button', { name: /Varanasi/i }).first().click();
   await page.waitForSelector('text=/\\/ 36 pts/');
-  console.log('✓ Rishi-1 (Chat, Collapsed Convergence, Firewall, Tele-MANAS, Gun Milan Match) verified');
+  await page.waitForSelector('text=Tri-Reference Manglik');
+  await page.waitForSelector('text=Bhava Chalit');
+  console.log('✓ Rishi-1 (Chat, Collapsed Convergence, Firewall, Tele-MANAS, Gun Milan Match + Tri-Reference Manglik) verified');
 
   // 4. Kundli Sub-Tabs: Summary (+Listen), Planets (Row Sheet), Dashas, Vargas & Strength, Zero-Recall BTR Solver
   await page.getByRole('button', { name: 'Kundli', exact: true }).click();

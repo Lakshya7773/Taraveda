@@ -292,6 +292,9 @@ describe('Phase 1: Astronomical & Jyotish Accuracy Audit', () => {
     expect(gm.kootas.length).toBe(8);
     expect(gm.totalScore).toBeGreaterThanOrEqual(0);
     expect(gm.totalScore).toBeLessThanOrEqual(36);
+    expect(gm.manglikSymmetry.partnerAManglik.references.length).toBe(4);
+    expect(gm.manglikSymmetry.partnerBManglik.references.length).toBe(4);
+    expect(gm.manglikSymmetry.partnerAManglik.traditionalPanditNoteHi).toMatch(/[\u0900-\u097F]/);
   });
 
   it('generates deterministic English, Hinglish, and Hindi plain-language blueprints and multi-date calendar transitions', () => {

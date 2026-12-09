@@ -4,6 +4,7 @@ import type { BirthProfile, ChartConfig, CityRecord } from '../lib/jyotishTypes'
 import { computeKundliChart } from '../lib/jyotishEngine';
 import { computeGunMilan } from '../lib/gunMilanEngine';
 import { searchIndianCities } from '../lib/allIndianCities';
+import { ManglikComparisonCard } from './kundli/ManglikComparisonCard';
 
 interface MatchTabProps {
   activeProfile: BirthProfile;
@@ -203,6 +204,13 @@ export const MatchTab: React.FC<MatchTabProps> = ({
           </span>
         </div>
       </section>
+
+      <ManglikComparisonCard
+        partnerAName={activeProfile.name}
+        partnerBName={partnerProfile.name}
+        partnerA={result.manglikSymmetry.partnerAManglik}
+        partnerB={result.manglikSymmetry.partnerBManglik}
+      />
 
       {/* 8-Koota Breakdown */}
       <section

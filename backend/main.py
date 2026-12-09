@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from .rishi1.evaluator import evaluate_rishi1_playbook
 from .rishi1.narrative import LIVE_REASONING_STAGES, build_grounded_narrative
 from .rishi1.upaya_and_varsha import apply_desha_kala_patra_filter, record_resonance_trace
+from .rishi1.gun_milan_manglik import evaluate_mangal_dosha
 
 app = FastAPI(title="TaraVeda Rishi-1 API", version="3.0.0")
 
@@ -31,6 +32,12 @@ class ResonanceFeedbackRequest(BaseModel):
     rule_id: str = "GENERAL"
     convergence_score: str = "6/6"
     birth_time_confidence: str = "unrectified"
+
+
+class ManglikMatchRequest(BaseModel):
+    partner_a: Dict[str, Any] = Field(default_factory=dict)
+    partner_b: Dict[str, Any] = Field(default_factory=dict)
+    lang: Literal["en", "hi"] = "en"
 
 
 @app.post("/api/today")
@@ -81,6 +88,14 @@ def api_ask_tara(req: AskTaraRequest) -> Dict[str, Any]:
 @app.post("/api/feedback/trace")
 def api_feedback_trace(req: ResonanceFeedbackRequest) -> Dict[str, Any]:
     return record_resonance_trace(req.model_dump())
+
+
+@app.post("/api/match/manglik")
+def api_match_manglik(req: ManglikMatchRequest) -> Dict[str, Any]:
+    return {
+        "partner_a": evaluate_mangal_dosha(req.partner_a, req.partner_b, req.lang),
+        "partner_b": evaluate_mangal_dosha(req.partner_b, req.partner_a, req.lang),
+    }
 
 
 @app.post("/api/ask-tara/stream")

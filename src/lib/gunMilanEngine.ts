@@ -1,5 +1,6 @@
 import type { KundliChart, PlanetId, RashiIndex } from './jyotishTypes';
 import { RASHI_LORDS } from './jyotishEngine';
+import { evaluateTriReferenceManglik, type TriReferenceManglikResult } from './manglikEngine';
 
 export interface KootaScore {
   name: string;
@@ -22,6 +23,8 @@ export interface GunMilanResult {
     groomManglik: boolean;
     compatible: boolean;
     note: string;
+    partnerAManglik: TriReferenceManglikResult;
+    partnerBManglik: TriReferenceManglikResult;
   };
 }
 
@@ -261,14 +264,18 @@ export function computeGunMilan(brideChart: KundliChart, groomChart: KundliChart
     // Classical Nadi Dosha exceptions:
     // 1. Same Rashi, different Nakshatra
     // 2. Same Nakshatra, different Pada
+    // 3. Same or mutually friendly Moon Rashi lords
     const sameRashiDiffNak = bRashi === gRashi && bNak !== gNak;
     const sameNakDiffPada = bNak === gNak && bMoon.nakshatra.pada !== gMoon.nakshatra.pada;
-    if (sameRashiDiffNak || sameNakDiffPada) {
+    const friendlyLords = bLord === gLord || (r1 === 'friend' && r2 === 'friend');
+    if (sameRashiDiffNak || sameNakDiffPada || friendlyLords) {
       nadiPts = 8;
       nadiException = true;
       nadiNote = sameRashiDiffNak
         ? 'Nadi Dosha cancelled: Same Rashi with different Nakshatras.'
-        : 'Nadi Dosha cancelled: Same Nakshatra with different Padas.';
+        : sameNakDiffPada
+          ? 'Nadi Dosha cancelled: Same Nakshatra with different Padas.'
+          : `Nadi Dosha Parihara: Friendly Moon Rashi lords (${bLord}/${gLord}).`;
     }
   }
   kootas.push({
@@ -288,9 +295,11 @@ export function computeGunMilan(brideChart: KundliChart, groomChart: KundliChart
   else if (totalScore >= 21) verdict = 'Madhyam (Good)';
   else if (totalScore >= 18) verdict = 'Sadharana (Average)';
 
-  const bManglik = brideChart.manglik.isManglik;
-  const gManglik = groomChart.manglik.isManglik;
-  const manglikCompatible = bManglik === gManglik;
+  const partnerAManglik = evaluateTriReferenceManglik(brideChart, groomChart);
+  const partnerBManglik = evaluateTriReferenceManglik(groomChart, brideChart);
+  const bManglik = partnerAManglik.effectiveDoshaLevel === 'High' || partnerAManglik.effectiveDoshaLevel === 'Moderate';
+  const gManglik = partnerBManglik.effectiveDoshaLevel === 'High' || partnerBManglik.effectiveDoshaLevel === 'Moderate';
+  const manglikCompatible = bManglik === gManglik || (!bManglik && !gManglik);
 
   return {
     totalScore,
@@ -301,11 +310,15 @@ export function computeGunMilan(brideChart: KundliChart, groomChart: KundliChart
       brideManglik: bManglik,
       groomManglik: gManglik,
       compatible: manglikCompatible,
+      partnerAManglik,
+      partnerBManglik,
       note: manglikCompatible
-        ? bManglik
-          ? 'Both charts carry active Kuja Dosha — symmetric cancellation applies.'
-          : 'Neither chart carries uncancelled Kuja Dosha.'
-        : 'Asymmetric Kuja Dosha: one partner is Manglik while the other is not; review 7th-lord strength.',
+        ? partnerAManglik.rawManglik && partnerBManglik.rawManglik
+          ? 'Both charts trigger Raw Manglik — Mutual Manglik Parihara applies.'
+          : partnerAManglik.rawManglik || partnerBManglik.rawManglik
+            ? 'Raw Manglik detected in traditional reference; Classical Parihara neutralizes the Dosha.'
+            : 'Non-Manglik across Lagna, Chandra, Shukra, and Bhava Chalit.'
+        : 'Asymmetric Kuja Dosha: one partner is uncancelled Manglik; review 7th-lord strength & Parihara.',
     },
   };
 }
