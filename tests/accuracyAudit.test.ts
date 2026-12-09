@@ -3,6 +3,13 @@ import { computeDeltaTSeconds, computeKundliChart, normalizeDeg } from '../src/l
 import { runBirthTimeRectification, compareCandidateTimes } from '../src/lib/btrEngine';
 import { computeGunMilan } from '../src/lib/gunMilanEngine';
 import { generatePlainLanguageBlueprint } from '../src/lib/plainLanguageNarrator';
+import { evaluateRishi1PlaybookClient } from '../src/lib/rishi1Playbook';
+import {
+  applyDeshaKalaPatraFilter,
+  computeTajikaVarshaphala,
+  generateSafeUpayas,
+} from '../src/lib/varshaUpayaEngine';
+import { generateFullKundliPdf } from '../src/lib/pdfExport';
 import {
   evaluateDayTimeline,
   evaluateMonthTimeline,
@@ -240,10 +247,10 @@ describe('Phase 1: Astronomical & Jyotish Accuracy Audit', () => {
       adultP,
       {
         mode: 'adult',
-        careerBreakthroughYear: String(curYear - 5),
-        relocationOrPropertyYear: String(curYear - 3),
-        marriageOrPartnershipYear: String(curYear - 1),
-        healthOrTurningPointYear: String(curYear - 4),
+        careerPattern: 'Smooth early start',
+        livingLocation: 'Moved within India',
+        moneyHabit: 'Growth reinvestor',
+        stressResponse: 'Analyze quietly first',
       },
       DEFAULT_CFG,
       30
@@ -252,10 +259,10 @@ describe('Phase 1: Astronomical & Jyotish Accuracy Audit', () => {
       adultP,
       {
         mode: 'adult',
-        careerBreakthroughYear: String(curYear - 5),
-        relocationOrPropertyYear: String(curYear - 3),
-        marriageOrPartnershipYear: String(curYear - 1),
-        healthOrTurningPointYear: String(curYear - 4),
+        careerPattern: 'Smooth early start',
+        livingLocation: 'Moved within India',
+        moneyHabit: 'Growth reinvestor',
+        stressResponse: 'Analyze quietly first',
       },
       DEFAULT_CFG,
       30
@@ -267,10 +274,10 @@ describe('Phase 1: Astronomical & Jyotish Accuracy Audit', () => {
       teenP,
       {
         mode: 'youth',
-        stream: 'STEM/Math',
-        relocationAge12to17: 'Yes',
-        injuryOrSurgeryYear: String(curYear - 2),
-        siblingOrder: 'Eldest',
+        subjectStyle: 'STEM/Logic',
+        familyPosition: 'Eldest child',
+        pressureReaction: 'Calm checklist',
+        recentShift: 'School/city/hostel move',
       },
       DEFAULT_CFG,
       30
@@ -310,5 +317,45 @@ describe('Phase 1: Astronomical & Jyotish Accuracy Audit', () => {
 
     const chapters = evaluateRangeTimeline('2027-01-01', '2027-12-31', profile, chart, 'en');
     expect(chapters.length).toBeGreaterThanOrEqual(2); // At least 2 PD/transit chapters in 1 year
+  });
+
+  it('computes Rishi-1 v3.0 Siddhantic 6/6 convergence, Tri-Lagna, Jaimini Arudha, D60, and Kakshya bars', () => {
+    const chart = computeKundliChart(REFERENCE_CHARTS[2].profile, DEFAULT_CFG, Date.UTC(2026, 5, 1));
+    const pkt = evaluateRishi1PlaybookClient(chart, 'en');
+    expect(pkt.engine_version).toContain('v3.0 Siddhantic');
+    expect(pkt.convergence_score).toMatch(/^\d\/6$/);
+    expect(pkt.trace_steps.length).toBe(6);
+    expect(pkt.advanced_telemetry.triLagnaAgreement).toContain('/3');
+    expect(pkt.advanced_telemetry.jaiminiMarkers.atmakaraka).toBeTruthy();
+    expect(pkt.advanced_telemetry.kakshyaBars.length).toBe(4);
+    expect(pkt.advanced_telemetry.d60Summary.length).toBe(9);
+    expect(pkt.safe_upaya.trustBadge).toBe('Classical Upaya • Zero Commercial Upsells');
+  });
+
+  it('computes Tajika Varshaphala Muntha, Desha-Kala-Patra, and Dusthana Upaya gemstone blocking', () => {
+    const profile = REFERENCE_CHARTS[2].profile; // Nathdwara 1997
+    const chart = computeKundliChart(profile, DEFAULT_CFG, Date.UTC(2026, 5, 1));
+    const varsha = computeTajikaVarshaphala(profile, chart, 2026, 'en');
+    expect(varsha.completedYears).toBe(29);
+    expect(varsha.munthaHouse).toBeGreaterThanOrEqual(1);
+    expect(varsha.munthaHouse).toBeLessThanOrEqual(12);
+
+    const dkp = applyDeshaKalaPatraFilter(7, { ageYears: 32, maritalStatus: 'married', occupationType: 'business' }, 'en');
+    expect(dkp).toContain('client contracts');
+
+    // Block gemstone amplification for 8th lord of this Lagna
+    const h8Lord = chart.houses[7].rashiLord;
+    const upaya = generateSafeUpayas(chart, h8Lord, 4, true, 'en');
+    expect(upaya.gemstoneBlocked).toBe(true);
+    expect(upaya.horaWindow.windowLabel).toContain('Post-Bhadra');
+
+    // Verify 100% offline binary PDF dossier export
+    const pkt = evaluateRishi1PlaybookClient(chart, 'en');
+    const pdf = generateFullKundliPdf(profile, chart, pkt);
+    const pdfText = new TextDecoder().decode(pdf.bytes);
+    expect(pdfText.startsWith('%PDF-1.4')).toBe(true);
+    expect(pdfText).toContain('%%EOF');
+    expect(pdfText).toContain('TARAVEDA - JANAM KUNDLI DOSSIER');
+    expect(pdfText).toContain('SAV = 337');
   });
 });

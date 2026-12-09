@@ -37,7 +37,11 @@ jobs:
           npm run build
 
       - name: Sync Capacitor Android
-        run: npx cap sync android
+        run: |
+          npx cap sync android
+          grep -q "TaraVedaNative" android/app/src/main/java/in/taraveda/app/MainActivity.java
+          grep -q "TextToSpeech" android/app/src/main/java/in/taraveda/app/MainActivity.java
+          grep -q "SpeechRecognizer" android/app/src/main/java/in/taraveda/app/MainActivity.java
 
       - name: Build Android App Bundle (.aab)
         working-directory: android

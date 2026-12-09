@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Compass,
-  Heart,
   MessageSquare,
   Moon,
   Plus,
+  ShieldCheck,
   Sparkles,
   Sun,
   Trash2,
@@ -28,12 +28,15 @@ import {
 } from './lib/storage';
 import { IntakeFlow } from './components/IntakeFlow';
 import { TodayTab } from './components/TodayTab';
-import { KundliTab } from './components/KundliTab';
+import { KundliTab, type KundliSubTab } from './components/KundliTab';
 import { RishiTab } from './components/RishiTab';
-import { MatchTab } from './components/MatchTab';
 import { TimelineCalendarView } from './components/TimelineCalendarView';
+import { Rishi1TraceDrawer } from './components/rishi1/Rishi1TraceDrawer';
+import { SpringBottomSheet } from './components/SpringBottomSheet';
+import { evaluateRishi1PlaybookClient } from './lib/rishi1Playbook';
+import { purgeAllSovereignData } from './lib/offlineCache';
 
-type MainTab = 'today' | 'timeline' | 'kundli' | 'rishi' | 'match';
+type MainTab = 'today' | 'kundli' | 'timeline' | 'rishi';
 
 export const App: React.FC = () => {
   const [profiles, setProfiles] = useState<BirthProfile[]>([]);
@@ -45,6 +48,12 @@ export const App: React.FC = () => {
   const [chartStyle, setChartStyle] = useState<'north' | 'south'>(() => getChartStylePref());
   const [config, setConfig] = useState<ChartConfig>(() => getChartConfigPref());
   const [rishiPrefill, setRishiPrefill] = useState<string | null>(null);
+  const [kundliInitialSubTab, setKundliInitialSubTab] = useState<KundliSubTab | null>(null);
+  const [traceDrawerOpen, setTraceDrawerOpen] = useState(false);
+  const [traceLang, setTraceLang] = useState<'en' | 'hinglish' | 'hi'>('en');
+  const [highlightedHouse, setHighlightedHouse] = useState<number | null>(null);
+  const [vaultDrawerOpen, setVaultDrawerOpen] = useState(false);
+  const [purgeReceipt, setPurgeReceipt] = useState<{ erasedAtLocal: string } | null>(null);
 
   useEffect(() => {
     loadProfiles().then((list) => {
@@ -73,6 +82,16 @@ export const App: React.FC = () => {
     if (!activeProfile) return null;
     return computeKundliChart(activeProfile, config);
   }, [activeProfile, config]);
+
+  const rishi1Packet = useMemo(() => {
+    if (!chart) return null;
+    return evaluateRishi1PlaybookClient(chart, traceLang);
+  }, [chart, traceLang]);
+
+  const openRishiTrace = (lang: 'en' | 'hinglish' | 'hi' = 'en') => {
+    setTraceLang(lang);
+    setTraceDrawerOpen(true);
+  };
 
   const handleAddProfile = async (profile: BirthProfile) => {
     const next = await saveProfile(profile);
@@ -148,6 +167,23 @@ export const App: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setPurgeReceipt(null);
+                setVaultDrawerOpen(true);
+              }}
+              className="tap-target pressable px-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1"
+              style={{
+                borderColor: 'var(--border-card)',
+                backgroundColor: 'var(--accent-sage-soft)',
+                color: 'var(--accent-sage)',
+              }}
+              aria-label="Open Sovereign Privacy Vault"
+            >
+              <ShieldCheck className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <span className="hidden sm:inline">Vault</span>
+            </button>
             {profiles.length < 4 && (
               <button
                 type="button"
@@ -223,8 +259,19 @@ export const App: React.FC = () => {
       {/* Main Content Area */}
       <main className="flex-1 overflow-y-auto px-4 pt-4">
         <div className="max-w-2xl mx-auto h-full">
-          {activeTab === 'today' && <TodayTab profile={activeProfile} chart={chart} />}
-          {activeTab === 'timeline' && <TimelineCalendarView profile={activeProfile} chart={chart} />}
+          {activeTab === 'today' && (
+            <TodayTab
+              profile={activeProfile}
+              chart={chart}
+              rishi1Packet={rishi1Packet!}
+              onOpenTrace={() => openRishiTrace('en')}
+              onAskRishi={() => setActiveTab('rishi')}
+              onCalibrateBirthTime={() => {
+                setKundliInitialSubTab('btr');
+                setActiveTab('kundli');
+              }}
+            />
+          )}
           {activeTab === 'kundli' && (
             <KundliTab
               profile={activeProfile}
@@ -244,18 +291,28 @@ export const App: React.FC = () => {
                 setRishiPrefill(`Explain House ${houseNumber} in my birth chart.`);
                 setActiveTab('rishi');
               }}
+              initialSubTab={kundliInitialSubTab}
+              onConsumeInitialSubTab={() => setKundliInitialSubTab(null)}
+              highlightedHouse={highlightedHouse}
+            />
+          )}
+          {activeTab === 'timeline' && (
+            <TimelineCalendarView
+              profile={activeProfile}
+              chart={chart}
+              onOpenTrace={(l) => openRishiTrace(l)}
             />
           )}
           {activeTab === 'rishi' && (
             <RishiTab
               profile={activeProfile}
+              profiles={profiles}
+              config={config}
               chart={chart}
+              onOpenTrace={(l) => openRishiTrace(l)}
               prefillQuery={rishiPrefill}
               onConsumePrefill={() => setRishiPrefill(null)}
             />
-          )}
-          {activeTab === 'match' && (
-            <MatchTab activeProfile={activeProfile} profiles={profiles} config={config} />
           )}
         </div>
       </main>
@@ -266,14 +323,13 @@ export const App: React.FC = () => {
         className="border-t px-2 pt-1.5 pb-safe shrink-0 no-print chrome-translucent z-20"
         style={{ borderColor: 'var(--border-card)' }}
       >
-        <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1">
+        <div className="max-w-2xl mx-auto grid grid-cols-4 gap-1">
           {(
             [
               { id: 'today', label: 'Today', icon: Sun },
-              { id: 'timeline', label: 'Timeline', icon: Calendar },
               { id: 'kundli', label: 'Kundli', icon: Compass },
+              { id: 'timeline', label: 'Timeline', icon: Calendar },
               { id: 'rishi', label: 'Rishi-1', icon: MessageSquare },
-              { id: 'match', label: 'Match', icon: Heart },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -297,6 +353,103 @@ export const App: React.FC = () => {
           })}
         </div>
       </nav>
+
+      {rishi1Packet && (
+        <Rishi1TraceDrawer
+          open={traceDrawerOpen}
+          onClose={() => setTraceDrawerOpen(false)}
+          packet={rishi1Packet}
+          onInspectHouseInKundli={(houseNum) => {
+            setHighlightedHouse(houseNum);
+            setActiveTab('kundli');
+          }}
+        />
+      )}
+
+      <SpringBottomSheet
+        open={vaultDrawerOpen}
+        onClose={() => setVaultDrawerOpen(false)}
+        ariaLabel="100% On-Device Sovereign Vault"
+      >
+        <div className="space-y-4 pb-2">
+          <div className="flex items-center gap-2.5">
+            <div
+              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: 'var(--accent-sage-soft)', color: 'var(--accent-sage)' }}
+            >
+              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h3 className="font-serif-editorial text-lg font-semibold leading-tight">
+                100% On-Device Sovereign Vault
+              </h3>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                Zero servers • Zero trackers • Zero network transmission (DPDP 2023)
+              </p>
+            </div>
+          </div>
+
+          <div
+            className="rounded-2xl p-4 border text-xs space-y-1.5 leading-relaxed"
+            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)', color: 'var(--text-secondary)' }}
+          >
+            <p>
+              All {profiles.length} household birth {profiles.length === 1 ? 'profile' : 'profiles'}, rectified birth times, and Rishi-1 conversations stay strictly inside your phone&apos;s local IndexedDB &amp; storage.
+            </p>
+            <p>
+              All features — JPL DE440 Kundli, D1–D60 Vargas, Shadbala, 36-point Gun Milan, BTR Solver, Calendar Timeline, and offline voice — are unlocked with zero paywalls.
+            </p>
+          </div>
+
+          {purgeReceipt ? (
+            <div
+              className="rounded-2xl p-4 border text-xs space-y-2"
+              style={{
+                backgroundColor: 'var(--accent-sage-soft)',
+                borderColor: 'var(--accent-sage)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <div className="font-bold" style={{ color: 'var(--accent-sage)' }}>
+                Permanent Local Erasure Confirmed
+              </div>
+              <p>
+                All birth profiles, IndexedDB stores, localStorage keys, and cached assets were permanently wiped at{' '}
+                <span className="font-semibold tabular-nums">{purgeReceipt.erasedAtLocal}</span>.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setVaultDrawerOpen(false);
+                  setProfiles([]);
+                  setActiveId(null);
+                }}
+                className="tap-target pressable w-full py-2.5 rounded-xl font-semibold text-white"
+                style={{ backgroundColor: 'var(--accent-sage)' }}
+              >
+                Start Fresh
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                const receipt = await purgeAllSovereignData();
+                setPurgeReceipt({ erasedAtLocal: receipt.erasedAtLocal });
+              }}
+              className="tap-target pressable w-full py-3 rounded-2xl border font-semibold text-xs flex items-center justify-center gap-2"
+              style={{
+                backgroundColor: 'var(--accent-kumkum-soft)',
+                borderColor: 'var(--accent-kumkum)',
+                color: 'var(--accent-kumkum)',
+              }}
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              PURGE — 1-Tap Permanent Device Erase
+            </button>
+          )}
+        </div>
+      </SpringBottomSheet>
     </div>
   );
 };

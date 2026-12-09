@@ -178,10 +178,10 @@ describe('Multi-Candidate & Age-Adaptive BTR Engine', () => {
       teenProfile,
       {
         mode: 'youth',
-        stream: 'STEM/Math',
-        relocationAge12to17: 'Yes',
-        injuryOrSurgeryYear: String(new Date().getFullYear() - 2),
-        siblingOrder: 'Eldest',
+        subjectStyle: 'STEM/Logic',
+        familyPosition: 'Eldest child',
+        pressureReaction: 'Calm checklist',
+        recentShift: 'School/city/hostel move',
       },
       DEFAULT_CFG,
       30
@@ -207,10 +207,10 @@ describe('Multi-Candidate & Age-Adaptive BTR Engine', () => {
       adultProfile,
       {
         mode: 'adult',
-        careerBreakthroughYear: '2016',
-        relocationOrPropertyYear: '2019',
-        marriageOrPartnershipYear: '2021',
-        healthOrTurningPointYear: '2020',
+        careerPattern: 'Smooth early start',
+        livingLocation: 'Moved within India',
+        moneyHabit: 'Growth reinvestor',
+        stressResponse: 'Analyze quietly first',
       },
       DEFAULT_CFG,
       30

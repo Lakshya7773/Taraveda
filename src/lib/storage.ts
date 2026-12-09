@@ -192,3 +192,36 @@ export function getMalaCount(): number {
 export function setMalaCount(count: number): void {
   localStorage.setItem(LS_MALA_COUNT, String(count));
 }
+
+export interface ResonanceTraceEntry {
+  id: string;
+  profileId: string;
+  surface: 'today' | 'timeline' | 'rishi';
+  rating: 'helpful' | 'partial' | 'off';
+  ruleId: string;
+  convergenceScore: string;
+  birthTimeConfidence: 'rectified' | 'unrectified';
+  recordedAt: number;
+}
+
+const LS_RESONANCE = 'taraveda_resonance_traces_v1';
+
+export function loadResonanceTraces(profileId?: string): ResonanceTraceEntry[] {
+  try {
+    const raw = localStorage.getItem(LS_RESONANCE);
+    const list: ResonanceTraceEntry[] = raw ? (JSON.parse(raw) as ResonanceTraceEntry[]) : [];
+    return profileId ? list.filter((t) => t.profileId === profileId) : list;
+  } catch {
+    return [];
+  }
+}
+
+export function saveResonanceTrace(entry: ResonanceTraceEntry): void {
+  try {
+    const list = loadResonanceTraces().filter((t) => t.id !== entry.id);
+    list.unshift(entry);
+    localStorage.setItem(LS_RESONANCE, JSON.stringify(list.slice(0, 100)));
+  } catch {
+    // ignore
+  }
+}

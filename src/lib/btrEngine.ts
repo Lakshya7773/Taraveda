@@ -24,18 +24,18 @@ export interface CandidateDiffSummary {
 
 export interface YouthBtrAnswers {
   mode: 'youth';
-  stream: 'STEM/Math' | 'Commerce/Finance' | 'Arts/Humanities' | 'Sports/Design';
-  relocationAge12to17: 'Yes' | 'No';
-  injuryOrSurgeryYear: string; // e.g. '2023' or ''
-  siblingOrder: 'Eldest' | 'Middle' | 'Youngest' | 'Only Child';
+  subjectStyle: 'STEM/Logic' | 'Creative/Arts' | 'Sports/Action' | 'Business/Organizing';
+  familyPosition: 'Eldest child' | 'Have older sibling' | 'Youngest of 3+' | 'Only child';
+  pressureReaction: 'Calm checklist' | 'Last-minute burst' | 'Quiet overthinker' | 'Highly competitive';
+  recentShift: 'School/city/hostel move' | 'Health/fracture/glasses' | 'New sport/serious goal' | 'Steady at home';
 }
 
 export interface AdultBtrAnswers {
   mode: 'adult';
-  careerBreakthroughYear: string; // e.g. '2018' or ''
-  relocationOrPropertyYear: string; // e.g. '2021' or ''
-  marriageOrPartnershipYear: string; // e.g. '2022' or ''
-  healthOrTurningPointYear: string; // e.g. '2019' or ''
+  careerPattern: 'Smooth early start' | 'Mid-20s switch/delay' | 'Self-started/business' | 'Currently building';
+  livingLocation: 'Same birth city' | 'Moved within India' | 'Moved abroad / frequent travel' | 'Multiple relocations';
+  moneyHabit: 'Cautious saver' | 'Growth reinvestor' | 'Burst earner/spender';
+  stressResponse: 'Take charge head-on' | 'Analyze quietly first' | 'Talk through with trusted circle';
 }
 
 export type BtrAnswers = YouthBtrAnswers | AdultBtrAnswers;
@@ -63,7 +63,7 @@ export function detectBtrMode(dob: string, currentYear: number): { mode: 'youth'
   const birthYear = Number(dob.split('-')[0]);
   const age = Math.max(0, currentYear - birthYear);
   return {
-    mode: age >= 21 ? 'adult' : 'youth',
+    mode: age >= 18 ? 'adult' : 'youth',
     age,
   };
 }
@@ -131,99 +131,83 @@ function scoreYouthChart(
   const reasons: string[] = [];
 
   const lagnaLord = chart.lagna.rashiLord;
-  const house5Lord = RASHI_LORDS[chart.houses[4].rashi];
-  const house10Lord = RASHI_LORDS[chart.houses[9].rashi];
+  const h3Lord = RASHI_LORDS[chart.houses[2].rashi];
+  const h4Lord = RASHI_LORDS[chart.houses[3].rashi];
+  const h5Lord = RASHI_LORDS[chart.houses[4].rashi];
+  const h10Lord = RASHI_LORDS[chart.houses[9].rashi];
+  const h12Lord = RASHI_LORDS[chart.houses[11].rashi];
   const kpLagnaSub = chart.lagna.nakshatra.kpSubLord;
 
-  // 1. Academic stream check (5th/10th/Lagna planetary signature)
-  const streamPlanets: Record<YouthBtrAnswers['stream'], PlanetId[]> = {
-    'STEM/Math': ['Mercury', 'Mars', 'Saturn', 'Rahu', 'Sun'],
-    'Commerce/Finance': ['Mercury', 'Jupiter', 'Venus'],
-    'Arts/Humanities': ['Moon', 'Venus', 'Jupiter', 'Ketu'],
-    'Sports/Design': ['Mars', 'Venus', 'Sun'],
+  // 1. Favorite Subject & Thinking Style (1st, 5th, 10th lords + Lagna KP Sub-Lord)
+  const subjectSignatures: Record<YouthBtrAnswers['subjectStyle'], PlanetId[]> = {
+    'STEM/Logic': ['Mercury', 'Saturn', 'Mars', 'Rahu'],
+    'Creative/Arts': ['Venus', 'Moon', 'Jupiter'],
+    'Sports/Action': ['Mars', 'Sun', 'Rahu'],
+    'Business/Organizing': ['Mercury', 'Jupiter', 'Venus', 'Saturn'],
   };
-  const targetStream = streamPlanets[answers.stream];
-  let streamHits = 0;
-  if (targetStream.includes(house5Lord)) streamHits++;
-  if (targetStream.includes(house10Lord)) streamHits++;
-  if (targetStream.includes(kpLagnaSub)) streamHits++;
-  if (chart.houses[4].planets.some((p) => targetStream.includes(p))) streamHits++;
-  if (chart.houses[9].planets.some((p) => targetStream.includes(p))) streamHits++;
-
-  if (streamHits >= 2) {
-    score += 18;
+  const targetSubj = subjectSignatures[answers.subjectStyle];
+  const subjHits = [lagnaLord, h5Lord, h10Lord, kpLagnaSub].filter((p) => targetSubj.includes(p)).length;
+  if (subjHits >= 2) {
+    score += 16;
     reasons.push(
-      `5th/10th house (${house5Lord}/${house10Lord}) & Lagna KP Sub-Lord (${kpLagnaSub}) align with ${answers.stream}.`
+      `Your ${chart.lagna.rashiName.split(' ')[0]} rising sign (${lagnaLord}) and 5th-house lord (${h5Lord}) strongly match "${answers.subjectStyle}".`
     );
-  } else if (streamHits === 1) {
+  } else if (subjHits === 1) {
     score += 9;
-    reasons.push(`Partial planetary resonance for ${answers.stream} via ${kpLagnaSub}/${house5Lord}.`);
+    reasons.push(`Lagna KP Sub-Lord (${kpLagnaSub}) and 5th-house rhythm support "${answers.subjectStyle}".`);
   }
 
-  // 2. Relocation / hostel move ages 12-17 (4th/9th/12th houses)
-  const birthYear = Number(profile.dob.split('-')[0]);
-  const midTeenMs = Date.UTC(birthYear + 14, 6, 1);
-  const teenDasha = findActiveDashaAt(chart.dashas, midTeenMs);
-  const house4 = chart.houses[3];
-  const house12 = chart.houses[11];
-  const relocActive =
-    house4.planets.includes('Rahu') ||
-    house4.planets.includes('Saturn') ||
-    house12.planets.length > 0 ||
-    [RASHI_LORDS[house4.rashi], RASHI_LORDS[house12.rashi], 'Rahu'].includes(teenDasha.md.lord) ||
-    [RASHI_LORDS[house4.rashi], RASHI_LORDS[house12.rashi]].includes(teenDasha.ad.lord);
-
-  if (answers.relocationAge12to17 === 'Yes' && relocActive) {
-    score += 14;
-    reasons.push(
-      `4th/12th axis and teen Dasha (${teenDasha.md.lord}-${teenDasha.ad.lord}) corroborate school/home shift.`
-    );
-  } else if (answers.relocationAge12to17 === 'No' && !house4.planets.includes('Rahu')) {
-    score += 10;
-    reasons.push('Stable 4th-house signature matches uninterrupted schooling.');
-  }
-
-  // 3. Injury / surgery year (6th/8th/1st house & Mars/Saturn/Rahu Dasha)
-  const injYear = Number(answers.injuryOrSurgeryYear);
-  if (injYear >= birthYear && injYear <= birthYear + 25) {
-    const injMs = Date.UTC(injYear, 6, 1);
-    const injDasha = findActiveDashaAt(chart.dashas, injMs);
-    const h6Lord = RASHI_LORDS[chart.houses[5].rashi];
-    const h8Lord = RASHI_LORDS[chart.houses[7].rashi];
-    const maleficsIn168 =
-      chart.houses[0].planets.some((p) => ['Mars', 'Saturn', 'Rahu', 'Ketu'].includes(p)) ||
-      chart.houses[5].planets.length > 0 ||
-      chart.houses[7].planets.length > 0;
-    const dashaHit = [h6Lord, h8Lord, 'Mars', 'Saturn', 'Rahu'].includes(injDasha.ad.lord);
-    if (maleficsIn168 && dashaHit) {
-      score += 15;
-      reasons.push(
-        `${injYear} ${injDasha.md.lord}-${injDasha.ad.lord} Dasha activates 6th/8th axis (${h6Lord}/${h8Lord}) matching health event.`
-      );
-    } else if (dashaHit || maleficsIn168) {
-      score += 8;
-    }
-  } else {
-    score += 6;
-  }
-
-  // 4. Sibling birth order (3rd = younger, 11th = elder)
+  // 2. Family Position & Siblings (3rd = younger siblings, 11th = elder siblings)
   const h3Count = chart.houses[2].planets.length;
   const h11Count = chart.houses[10].planets.length;
   const marsHouse = chart.planets.Mars.house;
   let sibMatch = false;
-  if (answers.siblingOrder === 'Eldest' && (h3Count > 0 || marsHouse === 3 || lagnaLord === 'Sun')) {
+  if (answers.familyPosition === 'Eldest child' && (h3Count > 0 || marsHouse === 3 || lagnaLord === 'Sun' || h3Lord === 'Mars')) {
     sibMatch = true;
-  } else if (answers.siblingOrder === 'Youngest' && (h11Count > 0 || marsHouse === 11)) {
+  } else if (answers.familyPosition === 'Have older sibling' && (h11Count > 0 || marsHouse === 11 || h3Lord === 'Jupiter')) {
     sibMatch = true;
-  } else if (answers.siblingOrder === 'Middle' && (h3Count > 0 || h11Count > 0)) {
+  } else if (answers.familyPosition === 'Youngest of 3+' && (h11Count > 0 || h3Count > 0)) {
     sibMatch = true;
-  } else if (answers.siblingOrder === 'Only Child' && h3Count === 0 && h11Count === 0) {
+  } else if (answers.familyPosition === 'Only child' && h3Count === 0 && h11Count === 0) {
     sibMatch = true;
   }
   if (sibMatch) {
-    score += 13;
-    reasons.push(`3rd/11th house balance supports "${answers.siblingOrder}" sibling position.`);
+    score += 14;
+    reasons.push(`3rd/11th sibling-house balance aligns with "${answers.familyPosition}".`);
+  }
+
+  // 3. Pre-Exam / Pressure Reaction (1st house + Moon + Lagna Lord temperament)
+  const pressureSignatures: Record<YouthBtrAnswers['pressureReaction'], PlanetId[]> = {
+    'Calm checklist': ['Jupiter', 'Saturn', 'Mercury'],
+    'Last-minute burst': ['Mars', 'Rahu', 'Sun'],
+    'Quiet overthinker': ['Moon', 'Ketu', 'Saturn'],
+    'Highly competitive': ['Mars', 'Sun', 'Jupiter'],
+  };
+  const targetPress = pressureSignatures[answers.pressureReaction];
+  const pressHits = [lagnaLord, kpLagnaSub, chart.planets.Moon.nakshatra.lord].filter((p) => targetPress.includes(p)).length;
+  if (pressHits >= 1) {
+    score += pressHits >= 2 ? 15 : 9;
+    reasons.push(`Rising temperament (${lagnaLord} / ${kpLagnaSub}) reflects "${answers.pressureReaction}" under pressure.`);
+  }
+
+  // 4. Biggest Recent Shift (4th/12th/1st/10th + Active Antardasha)
+  const birthYear = Number(profile.dob.split('-')[0]);
+  const recentMs = Date.UTC(Math.max(birthYear + 10, new Date().getUTCFullYear() - 1), 6, 1);
+  const activeDasha = findActiveDashaAt(chart.dashas, recentMs);
+  const adLord = activeDasha.ad.lord;
+  let shiftMatch = false;
+  if (answers.recentShift === 'School/city/hostel move' && ([h4Lord, h12Lord, 'Rahu', 'Moon'].includes(adLord) || chart.houses[11].planets.length > 0)) {
+    shiftMatch = true;
+  } else if (answers.recentShift === 'Health/fracture/glasses' && (['Mars', 'Saturn', 'Rahu', 'Ketu'].includes(adLord) || chart.houses[5].planets.length > 0)) {
+    shiftMatch = true;
+  } else if (answers.recentShift === 'New sport/serious goal' && ([lagnaLord, h10Lord, 'Mars', 'Sun'].includes(adLord))) {
+    shiftMatch = true;
+  } else if (answers.recentShift === 'Steady at home' && [h4Lord, 'Jupiter', 'Venus'].includes(adLord)) {
+    shiftMatch = true;
+  }
+  if (shiftMatch) {
+    score += 14;
+    reasons.push(`Active ${activeDasha.md.lord}–${adLord} Antardasha activates the 4th/12th/10th axis for "${answers.recentShift}".`);
   }
 
   return { score: Math.min(99, score), reasons };
@@ -236,85 +220,75 @@ function scoreAdultChart(
 ): { score: number; reasons: string[] } {
   let score = 40;
   const reasons: string[] = [];
+
+  const lagnaLord = chart.lagna.rashiLord;
+  const h4Lord = RASHI_LORDS[chart.houses[3].rashi];
+  const h10Lord = RASHI_LORDS[chart.houses[9].rashi];
+  const h12Lord = RASHI_LORDS[chart.houses[11].rashi];
+  const kpLagnaSub = chart.lagna.nakshatra.kpSubLord;
   const birthYear = Number(profile.dob.split('-')[0]);
+  const careerAgeMs = Date.UTC(birthYear + 23, 6, 1);
+  const careerDasha = findActiveDashaAt(chart.dashas, careerAgeMs);
 
-  const checkYearAxis = (
-    yearStr: string,
-    houseIndices: number[],
-    bonusPlanets: PlanetId[],
-    label: string,
-    weight: number
-  ) => {
-    const yr = Number(yearStr);
-    if (!yr || yr < birthYear || yr > birthYear + 90) {
-      score += Math.round(weight * 0.4);
-      return;
-    }
-    const ms = Date.UTC(yr, 6, 1);
-    const dasha = findActiveDashaAt(chart.dashas, ms);
-    const lords = houseIndices.map((idx) => RASHI_LORDS[chart.houses[idx].rashi]);
-    const occupants = houseIndices.flatMap((idx) => chart.houses[idx].planets);
-    const kpSub = chart.lagna.nakshatra.kpSubLord;
+  // 1. Career / Income Start Pattern (10th & 1st lords + early-20s Antardasha)
+  const careerMatch =
+    (answers.careerPattern === 'Smooth early start' && (['Jupiter', 'Sun', 'Mercury', 'Venus'].includes(h10Lord) || [h10Lord, lagnaLord].includes(careerDasha.ad.lord))) ||
+    (answers.careerPattern === 'Mid-20s switch/delay' && (['Saturn', 'Rahu', 'Ketu'].includes(h10Lord) || ['Saturn', 'Rahu'].includes(careerDasha.ad.lord) || chart.houses[9].planets.includes('Saturn'))) ||
+    (answers.careerPattern === 'Self-started/business' && (['Mars', 'Mercury', 'Rahu', 'Sun'].includes(h10Lord) || chart.houses[9].planets.length > 0)) ||
+    (answers.careerPattern === 'Currently building' && ([lagnaLord, h10Lord, 'Saturn', 'Mercury'].includes(kpLagnaSub)));
 
-    const mdHit = lords.includes(dasha.md.lord) || occupants.includes(dasha.md.lord) || bonusPlanets.includes(dasha.md.lord);
-    const adHit = lords.includes(dasha.ad.lord) || occupants.includes(dasha.ad.lord) || bonusPlanets.includes(dasha.ad.lord);
-    const kpHit = lords.includes(kpSub) || bonusPlanets.includes(kpSub);
+  if (careerMatch) {
+    score += 16;
+    reasons.push(
+      `10th-house lord (${h10Lord}) and ${careerDasha.md.lord}–${careerDasha.ad.lord} career cycle match "${answers.careerPattern}".`
+    );
+  }
 
-    if (mdHit && adHit) {
-      score += weight;
-      reasons.push(
-        `${yr} (${dasha.md.lord}-${dasha.ad.lord}) directly activates ${label} house lords (${lords.join('/')}).`
-      );
-    } else if (mdHit || adHit || kpHit) {
-      score += Math.round(weight * 0.65);
-      reasons.push(
-        `${yr} (${dasha.md.lord}-${dasha.ad.lord}) shows supporting ${label} resonance.`
-      );
-    }
+  // 2. Living Location vs. Birthplace (4th & 12th house lords + Rahu/Moon)
+  const h12Count = chart.houses[11].planets.length;
+  const locMatch =
+    (answers.livingLocation === 'Same birth city' && h12Count === 0 && ['Venus', 'Jupiter', 'Saturn'].includes(h4Lord)) ||
+    (answers.livingLocation === 'Moved within India' && (['Moon', 'Mercury', 'Mars'].includes(h4Lord) || chart.houses[3].planets.length > 0)) ||
+    (answers.livingLocation === 'Moved abroad / frequent travel' && (h12Count > 0 || ['Rahu', 'Moon', 'Jupiter'].includes(h12Lord))) ||
+    (answers.livingLocation === 'Multiple relocations' && (chart.houses[3].planets.includes('Rahu') || chart.houses[11].planets.length > 0 || h4Lord === 'Moon'));
+
+  if (locMatch) {
+    score += 15;
+    reasons.push(`4th/12th residence axis (${h4Lord}/${h12Lord}) matches "${answers.livingLocation}".`);
+  }
+
+  // 3. Money & Decision Habit (2nd/11th/5th lords + Lagna KP Sub-Lord)
+  const h2Lord = RASHI_LORDS[chart.houses[1].rashi];
+  const h11Lord = RASHI_LORDS[chart.houses[10].rashi];
+  const moneySignatures: Record<AdultBtrAnswers['moneyHabit'], PlanetId[]> = {
+    'Cautious saver': ['Saturn', 'Venus', 'Moon'],
+    'Growth reinvestor': ['Jupiter', 'Mercury', 'Sun'],
+    'Burst earner/spender': ['Mars', 'Rahu', 'Ketu'],
   };
+  const moneyHits = [h2Lord, h11Lord, kpLagnaSub].filter((p) => moneySignatures[answers.moneyHabit].includes(p)).length;
+  if (moneyHits >= 1) {
+    score += moneyHits >= 2 ? 15 : 10;
+    reasons.push(`2nd/11th wealth lords (${h2Lord}/${h11Lord}) reflect "${answers.moneyHabit}".`);
+  }
 
-  // 1. Career breakthrough (10th & 6th house)
-  checkYearAxis(
-    answers.careerBreakthroughYear,
-    [9, 5],
-    ['Sun', 'Saturn', 'Mercury'],
-    '10th/6th career',
-    16
-  );
-
-  // 2. Relocation / Property (4th & 12th house)
-  checkYearAxis(
-    answers.relocationOrPropertyYear,
-    [3, 11],
-    ['Moon', 'Rahu', 'Venus'],
-    '4th/12th relocation',
-    15
-  );
-
-  // 3. Marriage / Partnership (7th house + Venus/Jupiter)
-  checkYearAxis(
-    answers.marriageOrPartnershipYear,
-    [6],
-    ['Venus', 'Jupiter'],
-    '7th partnership',
-    16
-  );
-
-  // 4. Health / Turning point (1st/6th/8th axis)
-  checkYearAxis(
-    answers.healthOrTurningPointYear,
-    [0, 5, 7],
-    ['Saturn', 'Mars', 'Ketu'],
-    '1st/6th/8th turning point',
-    13
-  );
+  // 4. Core Stress Response (1st house lord + Lagna Rashi + Moon)
+  const stressSignatures: Record<AdultBtrAnswers['stressResponse'], PlanetId[]> = {
+    'Take charge head-on': ['Mars', 'Sun', 'Saturn'],
+    'Analyze quietly first': ['Mercury', 'Saturn', 'Ketu'],
+    'Talk through with trusted circle': ['Moon', 'Jupiter', 'Venus'],
+  };
+  const stressHits = [lagnaLord, kpLagnaSub, chart.planets.Moon.rashiLord].filter((p) => stressSignatures[answers.stressResponse].includes(p)).length;
+  if (stressHits >= 1) {
+    score += stressHits >= 2 ? 13 : 8;
+    reasons.push(`${chart.lagna.rashiName.split(' ')[0]} Lagna (${lagnaLord}) aligns with "${answers.stressResponse}".`);
+  }
 
   return { score: Math.min(99, score), reasons };
 }
 
 /**
  * Sweeps candidate minutes across the window + explicit family candidate times,
- * returning ranked rectified minutes with transparent reasoning.
+ * returning ranked rectified minutes with transparent plain-language reasoning.
  */
 export function runBirthTimeRectification(
   profile: BirthProfile,

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronRight,
@@ -8,6 +8,8 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { Share } from '@capacitor/share';
@@ -18,11 +20,13 @@ import type {
   HouseCusp,
   KundliChart,
   PlanetId,
+  PlanetPosition,
+  SevenPlanetId,
   VargaId,
 } from '../lib/jyotishTypes';
 import { RASHI_NAMES, RASHI_SHORT } from '../lib/jyotishEngine';
 import { VARGA_NAMES } from '../lib/vargaAndStrength';
-import { SpringBottomSheet } from './SpringBottomSheet';
+import { generatePlainLanguageBlueprint } from '../lib/plainLanguageNarrator';
 import {
   compareCandidateTimes,
   detectBtrMode,
@@ -32,6 +36,12 @@ import {
   type YouthBtrAnswers,
 } from '../lib/btrEngine';
 import { generatePrivacySafeShareCard } from '../lib/shareCard';
+import { generateFullKundliPdf, triggerPdfDownload } from '../lib/pdfExport';
+import { evaluateRishi1PlaybookClient } from '../lib/rishi1Playbook';
+import { speakText, stopOfflineSpeech } from '../lib/voiceEngine';
+import { SpringBottomSheet } from './SpringBottomSheet';
+
+export type KundliSubTab = 'summary' | 'planets' | 'dashas' | 'vargas' | 'btr';
 
 interface KundliTabProps {
   profile: BirthProfile;
@@ -42,9 +52,11 @@ interface KundliTabProps {
   onConfigChange: (cfg: ChartConfig) => void;
   onLockRectifiedTime: (time: string, reason: string) => void;
   onAskRishiAboutHouse: (houseNumber: number) => void;
+  initialSubTab?: KundliSubTab | null;
+  onConsumeInitialSubTab?: () => void;
+  highlightedHouse?: number | null;
 }
 
-// North Indian Diamond House Centers (in 400x400 viewBox)
 const NORTH_HOUSE_POS: Record<number, { x: number; y: number; rashiX: number; rashiY: number }> = {
   1: { x: 200, y: 105, rashiX: 200, rashiY: 168 },
   2: { x: 105, y: 52, rashiX: 105, rashiY: 22 },
@@ -60,20 +72,19 @@ const NORTH_HOUSE_POS: Record<number, { x: number; y: number; rashiX: number; ra
   12: { x: 295, y: 52, rashiX: 295, rashiY: 22 },
 };
 
-// South Indian 4x4 Fixed Sign grid coordinates (rashi 0=Aries..11=Pisces -> col, row)
 const SOUTH_RASHI_CELL: Record<number, { col: number; row: number }> = {
-  11: { col: 0, row: 0 }, // Pisces
-  0: { col: 1, row: 0 },  // Aries
-  1: { col: 2, row: 0 },  // Taurus
-  2: { col: 3, row: 0 },  // Gemini
-  3: { col: 3, row: 1 },  // Cancer
-  4: { col: 3, row: 2 },  // Leo
-  5: { col: 3, row: 3 },  // Virgo
-  6: { col: 2, row: 3 },  // Libra
-  7: { col: 1, row: 3 },  // Scorpio
-  8: { col: 0, row: 3 },  // Sagittarius
-  9: { col: 0, row: 2 },  // Capricorn
-  10: { col: 0, row: 1 }, // Aquarius
+  11: { col: 0, row: 0 },
+  0: { col: 1, row: 0 },
+  1: { col: 2, row: 0 },
+  2: { col: 3, row: 0 },
+  3: { col: 3, row: 1 },
+  4: { col: 3, row: 2 },
+  5: { col: 3, row: 3 },
+  6: { col: 2, row: 3 },
+  7: { col: 1, row: 3 },
+  8: { col: 0, row: 3 },
+  9: { col: 0, row: 2 },
+  10: { col: 0, row: 1 },
 };
 
 function renderPlanetBadgeText(chart: KundliChart, pid: PlanetId): string {
@@ -82,6 +93,10 @@ function renderPlanetBadgeText(chart: KundliChart, pid: PlanetId): string {
   if (p.retrograde && pid !== 'Rahu' && pid !== 'Ketu') suffix += '(R)';
   if (p.combust) suffix += '(C)';
   return `${p.shortCode}${suffix}`;
+}
+
+function isSeven(p: PlanetId): p is SevenPlanetId {
+  return p !== 'Rahu' && p !== 'Ketu';
 }
 
 export const KundliTab: React.FC<KundliTabProps> = ({
@@ -93,15 +108,30 @@ export const KundliTab: React.FC<KundliTabProps> = ({
   onConfigChange,
   onLockRectifiedTime,
   onAskRishiAboutHouse,
+  initialSubTab,
+  onConsumeInitialSubTab,
+  highlightedHouse,
 }) => {
-  const [subTab, setSubTab] = useState<'chart' | 'btr' | 'vargas' | 'yogas' | 'dasha'>('chart');
-  const [selectedVarga, setSelectedVarga] = useState<VargaId>('D9');
+  const [subTab, setSubTab] = useState<KundliSubTab>('summary');
   const [selectedHouse, setSelectedHouse] = useState<HouseCusp | null>(null);
-  const [shareStatus, setShareStatus] = useState<string | null>(null);
-
-  // Dasha drilldown state
+  const [selectedPlanet, setSelectedPlanet] = useState<PlanetPosition | null>(null);
+  const [expandedPillar, setExpandedPillar] = useState<string | null>(null);
+  const [selectedVarga, setSelectedVarga] = useState<VargaId>('D9');
   const [expandedMd, setExpandedMd] = useState<PlanetId>(chart.activeDasha.md.lord);
-  const [expandedAd, setExpandedAd] = useState<PlanetId>(chart.activeDasha.ad.lord);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const [isSpeakingSummary, setIsSpeakingSummary] = useState(false);
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+      onConsumeInitialSubTab?.();
+    }
+  }, [initialSubTab, onConsumeInitialSubTab]);
+
+  const blueprint = useMemo(
+    () => generatePlainLanguageBlueprint(profile, chart, 'en'),
+    [profile, chart]
+  );
 
   // BTR State
   const btrMeta = useMemo(
@@ -110,17 +140,17 @@ export const KundliTab: React.FC<KundliTabProps> = ({
   );
   const [youthAns, setYouthAns] = useState<YouthBtrAnswers>({
     mode: 'youth',
-    stream: 'STEM/Math',
-    relocationAge12to17: 'No',
-    injuryOrSurgeryYear: '',
-    siblingOrder: 'Eldest',
+    subjectStyle: 'STEM/Logic',
+    familyPosition: 'Eldest child',
+    pressureReaction: 'Calm checklist',
+    recentShift: 'Steady at home',
   });
   const [adultAns, setAdultAns] = useState<AdultBtrAnswers>({
     mode: 'adult',
-    careerBreakthroughYear: '',
-    relocationOrPropertyYear: '',
-    marriageOrPartnershipYear: '',
-    healthOrTurningPointYear: '',
+    careerPattern: 'Smooth early start',
+    livingLocation: 'Same birth city',
+    moneyHabit: 'Growth reinvestor',
+    stressResponse: 'Analyze quietly first',
   });
   const [btrResult, setBtrResult] = useState<BtrResult | null>(null);
 
@@ -142,7 +172,6 @@ export const KundliTab: React.FC<KundliTabProps> = ({
 
   const handleShareCard = async () => {
     try {
-      setShareStatus('Rendering 4:5 card...');
       const blob = await generatePrivacySafeShareCard(profile, chart);
       const file = new File([blob], `${profile.name.replace(/\s+/g, '_')}_Kundli.png`, {
         type: 'image/png',
@@ -150,13 +179,11 @@ export const KundliTab: React.FC<KundliTabProps> = ({
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           title: `${profile.name} — TaraVeda Kundli`,
-          text: `${profile.name} | Lagna: ${chart.lagna.rashiName} | Moon: ${chart.planets.Moon.rashiName}`,
+          text: `${profile.name} | Lagna: ${chart.lagna.rashiName}`,
           files: [file],
         });
-        setShareStatus('Shared successfully.');
         return;
       }
-      // Fallback: download PNG + try Capacitor Share
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -166,28 +193,216 @@ export const KundliTab: React.FC<KundliTabProps> = ({
       try {
         await Share.share({
           title: `${profile.name} — TaraVeda Kundli`,
-          text: `${profile.name} | Lagna: ${chart.lagna.rashiName} | Moon: ${chart.planets.Moon.rashiName} | Active Dasha: ${chart.activeDasha.md.lord}`,
+          text: `${profile.name} | Lagna: ${chart.lagna.rashiName}`,
         });
       } catch {
-        // ignore if web
+        // ignore
       }
-      setShareStatus('4:5 Privacy-Safe PNG downloaded.');
+      setShareStatus('4:5 Privacy-Safe PNG saved.');
     } catch {
       setShareStatus('Could not generate share card.');
     }
   };
 
+  const handleExportPdf = () => {
+    try {
+      const pkt = evaluateRishi1PlaybookClient(chart, 'en');
+      const { blob, filename } = generateFullKundliPdf(profile, chart, pkt);
+      triggerPdfDownload(blob, filename);
+      setShareStatus(`Full Kundli PDF (${filename}) exported offline.`);
+    } catch {
+      window.print();
+    }
+  };
+
   return (
-    <div className="space-y-4 pb-6">
-      {/* Sub-Tabs */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1 no-print">
+    <div className="space-y-5 pb-6">
+      {/* TOP: Segmented Toggle + Centered Interactive SVG Chart */}
+      <section
+        className="rounded-3xl p-5 border print-card"
+        style={{
+          backgroundColor: 'var(--bg-card)',
+          borderColor: 'var(--border-card)',
+          touchAction: 'pan-x pan-y pinch-zoom',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 no-print">
+          <div className="flex rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border-card)' }}>
+            {(['north', 'south'] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => onChartStyleChange(st)}
+                aria-pressed={chartStyle === st}
+                className="tap-target pressable px-3.5 py-1.5 text-xs font-semibold capitalize"
+                style={{
+                  backgroundColor: chartStyle === st ? 'var(--accent-saffron-fill)' : 'transparent',
+                  color: chartStyle === st ? '#FFFFFF' : 'var(--text-secondary)',
+                }}
+              >
+                {st} Indian
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleShareCard}
+              className="tap-target pressable px-3 rounded-xl border text-xs font-semibold flex items-center gap-1"
+              style={{ borderColor: 'var(--border-card)' }}
+              aria-label="Share 4:5 Card"
+            >
+              <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Share
+            </button>
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              className="tap-target pressable px-3 rounded-xl border text-xs font-semibold flex items-center gap-1"
+              style={{ borderColor: 'var(--border-card)' }}
+              aria-label="Export Full Kundli PDF"
+            >
+              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+              PDF
+            </button>
+          </div>
+        </div>
+
+        <div key={chartStyle} className="chart-crossfade max-w-[340px] mx-auto my-3">
+          {chartStyle === 'north' ? (
+            <svg viewBox="0 0 400 400" className="w-full h-auto select-none">
+              <rect x="8" y="8" width="384" height="384" fill="none" stroke="var(--border-card)" strokeWidth="2" />
+              <line x1="8" y1="8" x2="392" y2="392" stroke="var(--border-card)" strokeWidth="1.5" />
+              <line x1="392" y1="8" x2="8" y2="392" stroke="var(--border-card)" strokeWidth="1.5" />
+              <polygon points="200,8 392,200 200,392 8,200" fill="none" stroke="var(--accent-saffron)" strokeWidth="1.75" />
+
+              {chart.houses.map((h) => {
+                const pos = NORTH_HOUSE_POS[h.house];
+                const useTwoCol = h.planets.length >= 4;
+                return (
+                  <g
+                    key={h.house}
+                    data-house={h.house}
+                    role="button"
+                    aria-label={`Inspect House ${h.house}`}
+                    onClick={() => setSelectedHouse(h)}
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={pos.x - 28}
+                      y={pos.y - 28}
+                      width="56"
+                      height="56"
+                      rx="10"
+                      fill={highlightedHouse === h.house ? 'var(--accent-saffron-soft)' : 'transparent'}
+                      stroke={highlightedHouse === h.house ? 'var(--accent-saffron)' : 'none'}
+                      strokeWidth="1.5"
+                    />
+                    <text x={pos.rashiX} y={pos.rashiY} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--accent-saffron)">
+                      {h.rashi + 1}
+                    </text>
+                    {h.house === 1 && (
+                      <text x={pos.x} y={pos.y - 24} textAnchor="middle" fontSize="9" fontWeight="700" fill="var(--accent-sage)">
+                        ASC
+                      </text>
+                    )}
+                    {h.planets.map((pid, idx) => {
+                      const colOffset = useTwoCol ? (idx % 2 === 0 ? -18 : 18) : 0;
+                      const rowIdx = useTwoCol ? Math.floor(idx / 2) : idx;
+                      const startY = pos.y - ((useTwoCol ? Math.ceil(h.planets.length / 2) : h.planets.length) - 1) * 6.5;
+                      return (
+                        <text key={pid} x={pos.x + colOffset} y={startY + rowIdx * 13} textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--text-primary)">
+                          {renderPlanetBadgeText(chart, pid)}
+                        </text>
+                      );
+                    })}
+                  </g>
+                );
+              })}
+            </svg>
+          ) : (
+            <svg viewBox="0 0 400 400" className="w-full h-auto select-none">
+              {Array.from({ length: 12 }).map((_, rashiIdx) => {
+                const cell = SOUTH_RASHI_CELL[rashiIdx];
+                const x = 8 + cell.col * 96;
+                const y = 8 + cell.row * 96;
+                const house = chart.houses.find((h) => h.rashi === rashiIdx)!;
+                const isLagna = house.house === 1;
+                const useTwoCol = house.planets.length >= 4;
+
+                return (
+                  <g
+                    key={rashiIdx}
+                    data-house={house.house}
+                    role="button"
+                    aria-label={`Inspect House ${house.house}`}
+                    onClick={() => setSelectedHouse(house)}
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={x}
+                      y={y}
+                      width="96"
+                      height="96"
+                      fill={
+                        highlightedHouse === house.house || isLagna
+                          ? 'var(--accent-saffron-soft)'
+                          : 'transparent'
+                      }
+                      stroke={highlightedHouse === house.house ? 'var(--accent-saffron)' : 'var(--border-card)'}
+                      strokeWidth={highlightedHouse === house.house ? '2.5' : '1.5'}
+                    />
+                    <text x={x + 8} y={y + 16} fontSize="10" fontWeight="700" fill="var(--accent-saffron)">
+                      {RASHI_SHORT[rashiIdx]}
+                    </text>
+                    {isLagna && (
+                      <text x={x + 88} y={y + 16} textAnchor="end" fontSize="9" fontWeight="700" fill="var(--accent-sage)">
+                        ASC
+                      </text>
+                    )}
+                    {house.planets.map((pid, idx) => {
+                      const colOffset = useTwoCol ? (idx % 2 === 0 ? 28 : 68) : 48;
+                      const rowIdx = useTwoCol ? Math.floor(idx / 2) : idx;
+                      return (
+                        <text key={pid} x={x + colOffset} y={y + 36 + rowIdx * 14} textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--text-primary)">
+                          {renderPlanetBadgeText(chart, pid)}
+                        </text>
+                      );
+                    })}
+                  </g>
+                );
+              })}
+              <rect x="104" y="104" width="192" height="192" fill="var(--bg-canvas)" stroke="var(--border-card)" strokeWidth="1.5" />
+              <text x="200" y="192" textAnchor="middle" fontSize="14" fontWeight="700" fill="var(--text-primary)">
+                {profile.name}
+              </text>
+              <text x="200" y="212" textAnchor="middle" fontSize="11" fill="var(--text-secondary)">
+                {chart.lagna.rashiName.split(' ')[0]} Lagna
+              </text>
+            </svg>
+          )}
+        </div>
+
+        <p className="text-[11px] text-center no-print" style={{ color: 'var(--text-secondary)' }}>
+          Tap any house to inspect Rashi lord, degrees &amp; KP Sub-Lord
+        </p>
+        {shareStatus && (
+          <p className="text-xs text-center mt-1 no-print" style={{ color: 'var(--accent-sage)' }}>
+            {shareStatus}
+          </p>
+        )}
+      </section>
+
+      {/* BELOW CHART: Horizontal Pill Sub-Navigation (Renders ONE category at a time) */}
+      <div className="flex gap-2 overflow-x-auto pb-1 no-print">
         {(
           [
-            { id: 'chart', label: 'Chart' },
+            { id: 'summary', label: 'Summary' },
+            { id: 'planets', label: 'Planets' },
+            { id: 'dashas', label: 'Dashas' },
             { id: 'vargas', label: 'Vargas & Strength' },
             { id: 'btr', label: 'BTR Solver' },
-            { id: 'yogas', label: 'Yogas & Doshas' },
-            { id: 'dasha', label: 'Triple Dasha' },
           ] as const
         ).map((t) => (
           <button
@@ -195,7 +410,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
             type="button"
             onClick={() => setSubTab(t.id)}
             aria-pressed={subTab === t.id}
-            className="tap-target pressable px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap"
+            className="tap-target pressable px-4 py-2 rounded-full border text-xs font-semibold whitespace-nowrap"
             style={{
               backgroundColor: subTab === t.id ? 'var(--accent-saffron-fill)' : 'var(--bg-card)',
               borderColor: subTab === t.id ? 'var(--accent-saffron-fill)' : 'var(--border-card)',
@@ -207,841 +422,124 @@ export const KundliTab: React.FC<KundliTabProps> = ({
         ))}
       </div>
 
-      {/* CHART SUB-TAB */}
-      {subTab === 'chart' && (
-        <div className="space-y-4">
-          {/* Controls Bar */}
-          <div
-            className="rounded-2xl p-3 border flex flex-wrap items-center justify-between gap-2 no-print"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-          >
-            <div className="flex rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border-card)' }}>
-              {(['north', 'south'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => onChartStyleChange(st)}
-                  className="tap-target px-3 py-1.5 text-xs font-semibold capitalize"
-                  style={{
-                    backgroundColor: chartStyle === st ? 'var(--accent-saffron)' : 'transparent',
-                    color: chartStyle === st ? '#FFFFFF' : 'var(--text-secondary)',
-                  }}
-                >
-                  {st} Indian
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  onConfigChange({
-                    ...config,
-                    nodeMode: config.nodeMode === 'TRUE' ? 'MEAN' : 'TRUE',
-                  })
+      {/* SUB-TAB 1: SUMMARY (5 Plain-Language Life Pillar Cards) */}
+      {subTab === 'summary' && (
+        <div className="space-y-5">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+              Plain-Language Kundli Summary
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (isSpeakingSummary) {
+                  stopOfflineSpeech((st) => setIsSpeakingSummary(st === 'speaking'));
+                  return;
                 }
-                className="tap-target px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold"
-                style={{ borderColor: 'var(--border-card)', color: 'var(--text-secondary)' }}
-              >
-                Node: {config.nodeMode}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onConfigChange({
-                    ...config,
-                    houseSystem: config.houseSystem === 'WHOLE_SIGN' ? 'SRIPATI' : 'WHOLE_SIGN',
-                  })
-                }
-                className="tap-target px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold"
-                style={{ borderColor: 'var(--border-card)', color: 'var(--text-secondary)' }}
-              >
-                {config.houseSystem === 'WHOLE_SIGN' ? 'Whole Sign' : 'Sripati Bhava'}
-              </button>
-            </div>
-          </div>
-
-          {/* Interactive SVG Viewport with Pinch-Zoom & 180ms Cross-Fade */}
-          <div
-            className="rounded-2xl p-3 border overflow-hidden print-card"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-card)',
-              touchAction: 'pan-x pan-y pinch-zoom',
-            }}
-          >
-            <div key={chartStyle} className="chart-crossfade max-w-[380px] mx-auto">
-              {chartStyle === 'north' ? (
-                <svg viewBox="0 0 400 400" className="w-full h-auto select-none">
-                  {/* Outer Box & Diagonals & Inner Diamond */}
-                  <rect
-                    x="8"
-                    y="8"
-                    width="384"
-                    height="384"
-                    fill="none"
-                    stroke="var(--border-card)"
-                    strokeWidth="2"
-                  />
-                  <line x1="8" y1="8" x2="392" y2="392" stroke="var(--border-card)" strokeWidth="1.5" />
-                  <line x1="392" y1="8" x2="8" y2="392" stroke="var(--border-card)" strokeWidth="1.5" />
-                  <polygon
-                    points="200,8 392,200 200,392 8,200"
-                    fill="none"
-                    stroke="var(--accent-saffron)"
-                    strokeWidth="1.75"
-                  />
-
-                  {chart.houses.map((h) => {
-                    const pos = NORTH_HOUSE_POS[h.house];
-                    const useTwoCol = h.planets.length >= 4;
-                    return (
-                      <g
-                        key={h.house}
-                        data-house={h.house}
-                        role="button"
-                        aria-label={`Inspect House ${h.house}`}
-                        onClick={() => setSelectedHouse(h)}
-                        className="cursor-pointer"
-                      >
-                        {/* >= 44x44px invisible tap target */}
-                        <rect
-                          x={pos.x - 28}
-                          y={pos.y - 28}
-                          width="56"
-                          height="56"
-                          fill="transparent"
-                        />
-                        {/* Rashi number */}
-                        <text
-                          x={pos.rashiX}
-                          y={pos.rashiY}
-                          textAnchor="middle"
-                          fontSize="11"
-                          fontWeight="700"
-                          fill="var(--accent-saffron)"
-                        >
-                          {h.rashi + 1}
-                        </text>
-                        {h.house === 1 && (
-                          <text
-                            x={pos.x}
-                            y={pos.y - 24}
-                            textAnchor="middle"
-                            fontSize="9"
-                            fontWeight="700"
-                            fill="var(--accent-sage)"
-                          >
-                            ASC
-                          </text>
-                        )}
-                        {/* Planet labels — auto-stack into 2-col micro-grid when 4+ */}
-                        {h.planets.map((pid, idx) => {
-                          const colOffset = useTwoCol ? (idx % 2 === 0 ? -18 : 18) : 0;
-                          const rowIdx = useTwoCol ? Math.floor(idx / 2) : idx;
-                          const startY =
-                            pos.y - ((useTwoCol ? Math.ceil(h.planets.length / 2) : h.planets.length) - 1) * 6.5;
-                          return (
-                            <text
-                              key={pid}
-                              x={pos.x + colOffset}
-                              y={startY + rowIdx * 13}
-                              textAnchor="middle"
-                              fontSize="11"
-                              fontWeight="600"
-                              fill="var(--text-primary)"
-                            >
-                              {renderPlanetBadgeText(chart, pid)}
-                            </text>
-                          );
-                        })}
-                      </g>
-                    );
-                  })}
-                </svg>
+                const fullText = `${blueprint.personalityHeadline}. ${blueprint.personalitySummary} ${blueprint.pillars.map((p) => `${p.title}: ${p.summary}`).join(' ')}`;
+                speakText(fullText, 'en-IN', (st) => setIsSpeakingSummary(st === 'speaking'));
+              }}
+              aria-pressed={isSpeakingSummary}
+              className={`tap-target pressable px-3.5 py-2 rounded-2xl text-xs font-semibold text-white flex items-center gap-1.5 ${
+                isSpeakingSummary ? 'animate-pulse' : ''
+              }`}
+              style={{ backgroundColor: isSpeakingSummary ? 'var(--accent-kumkum)' : 'var(--accent-saffron-fill)' }}
+            >
+              {isSpeakingSummary ? (
+                <VolumeX className="w-4 h-4" aria-hidden="true" />
               ) : (
-                <svg viewBox="0 0 400 400" className="w-full h-auto select-none">
-                  {/* 4x4 South Indian Grid */}
-                  {Array.from({ length: 12 }).map((_, rashiIdx) => {
-                    const cell = SOUTH_RASHI_CELL[rashiIdx];
-                    const x = 8 + cell.col * 96;
-                    const y = 8 + cell.row * 96;
-                    const house = chart.houses.find((h) => h.rashi === rashiIdx)!;
-                    const isLagna = house.house === 1;
-                    const useTwoCol = house.planets.length >= 4;
-
-                    return (
-                      <g
-                        key={rashiIdx}
-                        data-house={house.house}
-                        role="button"
-                        aria-label={`Inspect House ${house.house}`}
-                        onClick={() => setSelectedHouse(house)}
-                        className="cursor-pointer"
-                      >
-                        <rect
-                          x={x}
-                          y={y}
-                          width="96"
-                          height="96"
-                          fill={isLagna ? 'var(--accent-saffron-soft)' : 'transparent'}
-                          stroke="var(--border-card)"
-                          strokeWidth="1.5"
-                        />
-                        <text
-                          x={x + 8}
-                          y={y + 16}
-                          fontSize="10"
-                          fontWeight="700"
-                          fill="var(--accent-saffron)"
-                        >
-                          {RASHI_SHORT[rashiIdx]}
-                        </text>
-                        {isLagna && (
-                          <text
-                            x={x + 88}
-                            y={y + 16}
-                            textAnchor="end"
-                            fontSize="9"
-                            fontWeight="700"
-                            fill="var(--accent-sage)"
-                          >
-                            ASC
-                          </text>
-                        )}
-                        {house.planets.map((pid, idx) => {
-                          const colOffset = useTwoCol ? (idx % 2 === 0 ? 28 : 68) : 48;
-                          const rowIdx = useTwoCol ? Math.floor(idx / 2) : idx;
-                          return (
-                            <text
-                              key={pid}
-                              x={x + colOffset}
-                              y={y + 36 + rowIdx * 14}
-                              textAnchor="middle"
-                              fontSize="11"
-                              fontWeight="600"
-                              fill="var(--text-primary)"
-                            >
-                              {renderPlanetBadgeText(chart, pid)}
-                            </text>
-                          );
-                        })}
-                      </g>
-                    );
-                  })}
-                  {/* Center Box */}
-                  <rect
-                    x="104"
-                    y="104"
-                    width="192"
-                    height="192"
-                    fill="var(--bg-canvas)"
-                    stroke="var(--border-card)"
-                    strokeWidth="1.5"
-                  />
-                  <text
-                    x="200"
-                    y="188"
-                    textAnchor="middle"
-                    fontSize="14"
-                    fontWeight="700"
-                    fill="var(--text-primary)"
-                  >
-                    {profile.name}
-                  </text>
-                  <text
-                    x="200"
-                    y="210"
-                    textAnchor="middle"
-                    fontSize="11"
-                    fill="var(--text-secondary)"
-                  >
-                    Lagna: {chart.lagna.rashiName.split(' ')[0]}
-                  </text>
-                  <text
-                    x="200"
-                    y="228"
-                    textAnchor="middle"
-                    fontSize="10"
-                    fill="var(--accent-saffron)"
-                  >
-                    Lahiri {chart.ayanamsaDms}
-                  </text>
-                </svg>
+                <Volume2 className="w-4 h-4" aria-hidden="true" />
               )}
-            </div>
-            <p className="text-[11px] text-center mt-2 no-print" style={{ color: 'var(--text-secondary)' }}>
-              Tap any house to inspect Rashi lord, degrees, Nakshatra & KP Sub-Lord • Pinch to zoom
-            </p>
-          </div>
-
-          {/* Share & Print Actions */}
-          <div className="flex gap-2 no-print">
-            <button
-              type="button"
-              onClick={handleShareCard}
-              className="tap-target flex-1 px-4 py-2.5 rounded-xl font-semibold text-xs text-white flex items-center justify-center gap-2"
-              style={{ backgroundColor: 'var(--accent-saffron)' }}
-            >
-              <Share2 className="w-4 h-4" />
-              4:5 Privacy-Safe Share Card
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="tap-target px-4 py-2.5 rounded-xl border font-semibold text-xs flex items-center justify-center gap-2"
-              style={{ borderColor: 'var(--border-card)', color: 'var(--text-primary)' }}
-            >
-              <Printer className="w-4 h-4" />
-              Print A4 PDF
+              {isSpeakingSummary ? 'Stop' : 'Listen to Summary'}
             </button>
           </div>
-          {shareStatus && (
-            <p className="text-xs text-center no-print" style={{ color: 'var(--accent-sage)' }}>
-              {shareStatus}
-            </p>
-          )}
-
-          {/* Planetary Degrees Table */}
-          <div
-            className="rounded-2xl p-4 border print-card"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-          >
-            <h3 className="font-serif-editorial text-lg font-semibold mb-3">
-              Planetary Longitudes (Sidereal Lahiri)
-            </h3>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b text-left" style={{ borderColor: 'var(--border-card)', color: 'var(--text-secondary)' }}>
-                    <th className="py-2 pr-2">Graha</th>
-                    <th className="py-2 pr-2">Rashi</th>
-                    <th className="py-2 pr-2">Degree</th>
-                    <th className="py-2 pr-2">Nakshatra</th>
-                    <th className="py-2">KP Sub</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-b" style={{ borderColor: 'var(--border-card)' }}>
-                    <td className="py-2 pr-2 font-semibold">Lagna</td>
-                    <td className="py-2 pr-2">{chart.lagna.rashiName.split(' ')[0]}</td>
-                    <td className="py-2 pr-2 tabular-nums">{chart.lagna.dms}</td>
-                    <td className="py-2 pr-2">
-                      {chart.lagna.nakshatra.name} P{chart.lagna.nakshatra.pada}
-                    </td>
-                    <td className="py-2">{chart.lagna.nakshatra.kpSubLord}</td>
-                  </tr>
-                  {chart.planetList.map((p) => (
-                    <tr key={p.id} className="border-b last:border-b-0" style={{ borderColor: 'var(--border-card)' }}>
-                      <td className="py-2 pr-2 font-semibold">
-                        {p.id}{' '}
-                        {p.retrograde && p.id !== 'Rahu' && p.id !== 'Ketu' && (
-                          <span className="text-[10px] px-1 rounded bg-amber-500/15 text-amber-600">R</span>
-                        )}
-                        {p.combust && (
-                          <span className="text-[10px] px-1 rounded bg-red-500/15 text-red-600 ml-0.5">C</span>
-                        )}
-                      </td>
-                      <td className="py-2 pr-2">
-                        {p.rashiName.split(' ')[0]} (H{p.house})
-                      </td>
-                      <td className="py-2 pr-2 tabular-nums">{p.dms}</td>
-                      <td className="py-2 pr-2">
-                        {p.nakshatra.name} P{p.nakshatra.pada}
-                      </td>
-                      <td className="py-2">{p.nakshatra.kpSubLord}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* VARGAS & STRENGTH SUB-TAB (D1-D60, Shadbala, Ashtakavarga, Chara Karakas) */}
-      {subTab === 'vargas' && (
-        <div className="space-y-4">
-          {/* Shodashvarga Selector */}
-          <section
-            className="rounded-2xl p-4 border space-y-3"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-serif-editorial text-lg font-semibold">Shodashvarga (D1–D60)</h3>
-              <select
-                value={selectedVarga}
-                onChange={(e) => setSelectedVarga(e.target.value as VargaId)}
-                className="min-h-[40px] px-3 rounded-xl border text-xs font-semibold"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
+          {blueprint.pillars.map((pil) => {
+            const isOpen = expandedPillar === pil.id;
+            return (
+              <section
+                key={pil.id}
+                className="rounded-3xl p-5 border space-y-2.5"
+                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
               >
-                {(Object.keys(VARGA_NAMES) as VargaId[]).map((vid) => (
-                  <option key={vid} value={vid}>
-                    {vid} — {VARGA_NAMES[vid]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              {selectedVarga} Lagna: <strong>{RASHI_NAMES[chart.vargas[selectedVarga].lagnaRashi]}</strong>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {chart.planetList.map((p) => {
-                const vr = chart.vargas[selectedVarga].planetRashis[p.id];
-                const vh = chart.vargas[selectedVarga].planetHouses[p.id];
-                return (
-                  <div
-                    key={p.id}
-                    className="rounded-xl p-2 border text-xs"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                  >
-                    <div className="font-semibold">{p.id}</div>
-                    <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                      {RASHI_SHORT[vr]} (H{vh})
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Shadbala & Ashtakavarga */}
-          <section
-            className="rounded-2xl p-4 border space-y-3"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-          >
-            <h3 className="font-serif-editorial text-lg font-semibold">Shadbala & BAV Bindus</h3>
-            <div className="space-y-2">
-              {(['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'] as const).map((pid) => {
-                const sb = chart.shadbala[pid];
-                const bavScore = chart.ashtakavarga.bav[pid][chart.planets[pid].rashi];
-                return (
-                  <div
-                    key={pid}
-                    className="rounded-xl p-2.5 border text-xs space-y-1.5"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="font-semibold">{pid}</span>{' '}
-                        <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                          • {sb.totalRupas} Rupas (req {sb.requiredRupas}) • BAV {bavScore}/8
-                        </span>
-                      </div>
-                      <span
-                        className="font-bold tabular-nums px-2 py-0.5 rounded-full text-[11px]"
-                        style={{
-                          backgroundColor: sb.meetsMinimum ? 'var(--accent-sage-soft)' : 'var(--accent-kumkum-soft)',
-                          color: sb.meetsMinimum ? 'var(--accent-sage)' : 'var(--accent-kumkum)',
-                        }}
-                      >
-                        {sb.percentRequired}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--border-card)' }}>
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${Math.min(100, Math.max(8, sb.percentRequired))}%`,
-                          backgroundColor: sb.meetsMinimum ? 'var(--accent-sage)' : 'var(--accent-kumkum)',
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="pt-2 border-t text-xs" style={{ borderColor: 'var(--border-card)' }}>
-              <div className="font-semibold mb-1.5">Sarvashtakavarga (SAV Total: {chart.ashtakavarga.totalSav})</div>
-              <div className="grid grid-cols-6 gap-1.5 text-center tabular-nums">
-                {chart.ashtakavarga.savByHouse.map((pts, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-lg p-1.5 border text-[11px]"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                  >
-                    <div className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>H{idx + 1}</div>
-                    <div className="font-bold">{pts}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* Jaimini Chara Karakas */}
-          <section
-            className="rounded-2xl p-4 border space-y-2"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-          >
-            <h3 className="font-serif-editorial text-lg font-semibold">Jaimini Chara Karakas</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {chart.charaKarakas.map((ck) => (
-                <div
-                  key={ck.karaka}
-                  className="rounded-xl p-2.5 border flex items-center justify-between text-xs"
-                  style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                >
-                  <div>
-                    <span className="font-bold" style={{ color: 'var(--accent-saffron)' }}>{ck.karaka}</span>{' '}
-                    <span>• {ck.planet}</span>
-                  </div>
-                  <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>{ck.dms}</span>
+                <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: 'var(--accent-saffron)' }}>
+                  {pil.title}
                 </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* BTR SOLVER SUB-TAB */}
-      {subTab === 'btr' && (
-        <div className="space-y-4">
-          {/* Candidate Diff Card */}
-          {candidateDiff && candidateDiff.items.length > 1 && (
-            <section
-              className="rounded-2xl p-4 border"
-              style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-            >
-              <h3 className="font-serif-editorial text-lg font-semibold mb-1">
-                Multi-Candidate Family Time Diff
-              </h3>
-              <p className="text-xs mb-3" style={{ color: 'var(--text-secondary)' }}>
-                {candidateDiff.lagnaChanges
-                  ? 'Lagna Rashi shifts across your family times — rectification is strongly recommended.'
-                  : candidateDiff.padaChanges
-                    ? 'Lagna Nakshatra Pada shifts across candidates.'
-                    : 'Lagna remains stable across candidate times.'}
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {candidateDiff.items.map((item) => (
-                  <div
-                    key={item.candidate.id}
-                    className="rounded-xl p-3 border"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                  >
-                    <div className="text-xs font-bold" style={{ color: 'var(--accent-saffron)' }}>
-                      {item.candidate.label} ({item.candidate.time})
-                    </div>
-                    <div className="text-sm font-semibold mt-1">{item.lagnaRashi}</div>
-                    <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                      {item.lagnaNakshatraPada}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {candidateDiff.shiftedPlanets.length > 0 && (
-                <p className="text-xs mt-2" style={{ color: 'var(--accent-kumkum)' }}>
-                  House-shifting planets: {candidateDiff.shiftedPlanets.join(', ')}
-                </p>
-              )}
-            </section>
-          )}
-
-          {/* Age-Adaptive Retrodiction Form */}
-          <section
-            className="rounded-2xl p-4 border space-y-4"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-serif-editorial text-lg font-semibold">
-                  Age-Adaptive BTR ({btrMeta.mode === 'youth' ? 'Youth Mode 14–20' : 'Adult Mode 21+'})
+                <h3 className="font-serif-editorial text-[21px] font-semibold">
+                  {pil.headline}
                 </h3>
-                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Detected age {btrMeta.age} yrs • Sweeping ±{profile.sweepWindowMinutes ?? 30} min
+                <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  {pil.summary}
                 </p>
-              </div>
-              {profile.rectifiedTime && (
-                <span
-                  className="text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1"
-                  style={{ backgroundColor: 'var(--accent-sage-soft)', color: 'var(--accent-sage)' }}
+                <button
+                  type="button"
+                  onClick={() => setExpandedPillar(isOpen ? null : pil.id)}
+                  className="tap-target pressable text-xs font-semibold flex items-center gap-1"
+                  style={{ color: 'var(--accent-saffron)' }}
                 >
-                  <Lock className="w-3 h-3" /> {profile.rectifiedTime}
-                </span>
-              )}
-            </div>
+                  {isOpen ? 'Hide Math & Details' : 'View Math & Details →'}
+                </button>
+                {isOpen && (
+                  <div className="text-xs tabular-nums p-3 rounded-2xl border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)', color: 'var(--text-secondary)' }}>
+                    {pil.mathBasis}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
 
-            {btrMeta.mode === 'youth' ? (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    1. Academic stream after Class 10
-                  </label>
-                  <select
-                    value={youthAns.stream}
-                    onChange={(e) =>
-                      setYouthAns({ ...youthAns, stream: e.target.value as YouthBtrAnswers['stream'] })
-                    }
-                    className="w-full min-h-[44px] px-3 rounded-xl border text-sm"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                  >
-                    <option value="STEM/Math">STEM / Math</option>
-                    <option value="Commerce/Finance">Commerce / Finance</option>
-                    <option value="Arts/Humanities">Arts / Humanities</option>
-                    <option value="Sports/Design">Sports / Design</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    2. School change, hostel move, or relocation (ages 12–17)
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(['Yes', 'No'] as const).map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setYouthAns({ ...youthAns, relocationAge12to17: v })}
-                        className="tap-target rounded-xl border text-sm font-medium"
-                        style={{
-                          backgroundColor:
-                            youthAns.relocationAge12to17 === v
-                              ? 'var(--accent-saffron-soft)'
-                              : 'var(--bg-canvas)',
-                          borderColor:
-                            youthAns.relocationAge12to17 === v
-                              ? 'var(--accent-saffron)'
-                              : 'var(--border-card)',
-                        }}
-                      >
-                        {v}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      3. Injury / surgery year
-                    </label>
-                    <input
-                      type="number"
-                      placeholder="e.g. 2023"
-                      value={youthAns.injuryOrSurgeryYear}
-                      onChange={(e) =>
-                        setYouthAns({ ...youthAns, injuryOrSurgeryYear: e.target.value })
-                      }
-                      className="w-full min-h-[44px] px-3 rounded-xl border text-sm tabular-nums"
-                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">4. Sibling order</label>
-                    <select
-                      value={youthAns.siblingOrder}
-                      onChange={(e) =>
-                        setYouthAns({
-                          ...youthAns,
-                          siblingOrder: e.target.value as YouthBtrAnswers['siblingOrder'],
-                        })
-                      }
-                      className="w-full min-h-[44px] px-3 rounded-xl border text-sm"
-                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                    >
-                      <option value="Eldest">Eldest</option>
-                      <option value="Middle">Middle</option>
-                      <option value="Youngest">Youngest</option>
-                      <option value="Only Child">Only Child</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    1. First job / career breakthrough year
-                  </label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 2018"
-                    value={adultAns.careerBreakthroughYear}
-                    onChange={(e) =>
-                      setAdultAns({ ...adultAns, careerBreakthroughYear: e.target.value })
-                    }
-                    className="w-full min-h-[44px] px-3 rounded-xl border text-sm tabular-nums"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    2. Major city/property relocation year
-                  </label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 2021"
-                    value={adultAns.relocationOrPropertyYear}
-                    onChange={(e) =>
-                      setAdultAns({ ...adultAns, relocationOrPropertyYear: e.target.value })
-                    }
-                    className="w-full min-h-[44px] px-3 rounded-xl border text-sm tabular-nums"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    3. Marriage / partnership milestone year
-                  </label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 2022"
-                    value={adultAns.marriageOrPartnershipYear}
-                    onChange={(e) =>
-                      setAdultAns({ ...adultAns, marriageOrPartnershipYear: e.target.value })
-                    }
-                    className="w-full min-h-[44px] px-3 rounded-xl border text-sm tabular-nums"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    4. Health recovery / turning point year
-                  </label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 2020"
-                    value={adultAns.healthOrTurningPointYear}
-                    onChange={(e) =>
-                      setAdultAns({ ...adultAns, healthOrTurningPointYear: e.target.value })
-                    }
-                    className="w-full min-h-[44px] px-3 rounded-xl border text-sm tabular-nums"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                  />
-                </div>
-              </div>
-            )}
-
+      {/* SUB-TAB 2: PLANETS (Clean 9-Row List -> Tap for Full Shadbala & Dignity Sheet) */}
+      {subTab === 'planets' && (
+        <section
+          className="rounded-3xl p-5 border divide-y"
+          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
+        >
+          {chart.planetList.map((p) => (
             <button
+              key={p.id}
               type="button"
-              onClick={handleRunBtr}
-              className="tap-target w-full px-4 py-3 rounded-xl font-semibold text-sm text-white flex items-center justify-center gap-2"
-              style={{ backgroundColor: 'var(--accent-saffron)' }}
+              onClick={() => setSelectedPlanet(p)}
+              className="w-full min-h-[54px] py-3 flex items-center justify-between text-left pressable"
+              style={{ borderColor: 'var(--border-card)' }}
             >
-              <Sparkles className="w-4 h-4" />
-              Backtest & Score Birth Minutes
+              <div>
+                <div className="text-sm font-semibold flex items-center gap-1.5">
+                  {p.id}
+                  {p.retrograde && p.id !== 'Rahu' && p.id !== 'Ketu' && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold">R</span>
+                  )}
+                  {p.combust && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 font-bold">C</span>
+                  )}
+                </div>
+                <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  {p.nakshatra.name} • Pada {p.nakshatra.pada}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-semibold tabular-nums">
+                  {p.rashiName.split(' ')[0]} {p.dms}
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--accent-saffron)' }}>
+                  Details →
+                </div>
+              </div>
             </button>
-
-            {btrResult && (
-              <div
-                className="rounded-xl p-4 border space-y-3"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--accent-sage)' }}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-bold uppercase" style={{ color: 'var(--accent-sage)' }}>
-                      Winning Rectified Minute
-                    </div>
-                    <div className="text-2xl font-bold tabular-nums">{btrResult.winningTime}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onLockRectifiedTime(btrResult.winningTime, btrResult.summaryReason)}
-                    className="tap-target px-4 py-2 rounded-xl font-semibold text-xs text-white flex items-center gap-1.5"
-                    style={{ backgroundColor: 'var(--accent-sage)' }}
-                  >
-                    <Check className="w-4 h-4" />
-                    Lock This Time
-                  </button>
-                </div>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                  {btrResult.summaryReason}
-                </p>
-                <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: 'var(--border-card)' }}>
-                  {btrResult.topCandidates.map((c) => (
-                    <div key={`${c.time}-${c.sourceLabel}`} className="flex items-center justify-between text-xs">
-                      <span className="tabular-nums font-medium">
-                        {c.time} ({c.sourceLabel}) • {c.lagnaRashi.split(' ')[0]}
-                      </span>
-                      <span className="font-bold tabular-nums" style={{ color: 'var(--accent-saffron)' }}>
-                        {c.score}/100
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* YOGAS & DOSHAS SUB-TAB */}
-      {subTab === 'yogas' && (
-        <div className="space-y-3">
-          {chart.yogas.map((y) => (
-            <div
-              key={y.name}
-              className="rounded-2xl p-4 border"
-              style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-            >
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <h4 className="font-serif-editorial text-base font-semibold">
-                  {y.name} <span className="text-xs font-normal">({y.sanskritName})</span>
-                </h4>
-                <span
-                  className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
-                  style={{
-                    backgroundColor:
-                      y.strength === 'Strong'
-                        ? 'var(--accent-sage-soft)'
-                        : y.strength === 'Cancelled'
-                          ? 'var(--accent-saffron-soft)'
-                          : y.present
-                            ? 'var(--accent-kumkum-soft)'
-                            : 'var(--bg-subtle)',
-                    color:
-                      y.strength === 'Strong'
-                        ? 'var(--accent-sage)'
-                        : y.strength === 'Cancelled'
-                          ? 'var(--accent-saffron)'
-                          : y.present
-                            ? 'var(--accent-kumkum)'
-                            : 'var(--text-secondary)',
-                  }}
-                >
-                  {y.strength}
-                </span>
-              </div>
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {y.description}
-              </p>
-            </div>
           ))}
-        </div>
+        </section>
       )}
 
-      {/* VIMSHOTTARI DASHA SUB-TAB */}
-      {subTab === 'dasha' && (
+      {/* SUB-TAB 3: DASHAS (Visual Timeline of 9 Mahadashas) */}
+      {subTab === 'dashas' && (
         <div className="space-y-3">
-          <div
-            className="rounded-2xl p-4 border space-y-2"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-          >
-            <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-saffron)' }}>
-              Active Triple-Dasha Convergence Now
-            </div>
-            <div className="font-serif-editorial text-xl font-semibold">
-              Vimshottari: {chart.activeDasha.md.lord} → {chart.activeDasha.ad.lord} → {chart.activeDasha.pd.lord} → {chart.activeDasha.sd.lord}
-            </div>
-            <div className="text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-              SD Window: {chart.activeDasha.sd.startDate} to {chart.activeDasha.sd.endDate}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
-              <div className="rounded-xl p-2.5 border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}>
-                <strong>Yogini (36-Yr):</strong> {chart.activeYogini.md.yogini}–{chart.activeYogini.ad.yogini} ({chart.activeYogini.ad.startDate}–{chart.activeYogini.ad.endDate})
-              </div>
-              <div className="rounded-xl p-2.5 border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}>
-                <strong>Jaimini Chara:</strong> {chart.activeChara.md.rashiName}–{chart.activeChara.ad.rashiName} ({chart.activeChara.ad.startDate}–{chart.activeChara.ad.endDate})
-              </div>
-            </div>
-          </div>
-
           {chart.dashas.map((md: DashaPeriod) => {
             const isOpen = expandedMd === md.lord;
             const isActiveMd = chart.activeDasha.md.lord === md.lord;
             return (
               <div
                 key={`${md.lord}-${md.startDate}`}
-                className="rounded-2xl border overflow-hidden"
+                className="rounded-3xl border overflow-hidden"
                 style={{
                   backgroundColor: 'var(--bg-card)',
                   borderColor: isActiveMd ? 'var(--accent-saffron)' : 'var(--border-card)',
@@ -1050,7 +548,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setExpandedMd(md.lord)}
-                  className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between text-left"
+                  className="w-full min-h-[56px] px-5 py-3.5 flex items-center justify-between text-left pressable"
                 >
                   <div>
                     <div className="text-sm font-semibold flex items-center gap-2">
@@ -1064,7 +562,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                    <div className="text-xs tabular-nums mt-0.5" style={{ color: 'var(--text-secondary)' }}>
                       {md.startDate} – {md.endDate}
                     </div>
                   </div>
@@ -1072,38 +570,13 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                 </button>
 
                 {isOpen && md.children && (
-                  <div className="px-4 pb-3 space-y-2 border-t pt-2" style={{ borderColor: 'var(--border-card)' }}>
-                    {md.children.map((ad) => {
-                      const adOpen = expandedAd === ad.lord;
-                      return (
-                        <div key={`${ad.lord}-${ad.startDate}`} className="rounded-xl border p-2.5" style={{ borderColor: 'var(--border-card)', backgroundColor: 'var(--bg-canvas)' }}>
-                          <button
-                            type="button"
-                            onClick={() => setExpandedAd(ad.lord)}
-                            className="w-full flex items-center justify-between text-left min-h-[36px]"
-                          >
-                            <span className="text-xs font-semibold">
-                              {md.lord}–{ad.lord} AD
-                            </span>
-                            <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                              {ad.startDate} – {ad.endDate}
-                            </span>
-                          </button>
-                          {adOpen && ad.children && (
-                            <div className="mt-2 pt-2 border-t grid grid-cols-1 gap-1" style={{ borderColor: 'var(--border-card)' }}>
-                              {ad.children.map((pd) => (
-                                <div key={`${pd.lord}-${pd.startDate}`} className="flex justify-between text-[11px] tabular-nums">
-                                  <span>{pd.lord} PD</span>
-                                  <span style={{ color: 'var(--text-secondary)' }}>
-                                    {pd.startDate} – {pd.endDate}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                  <div className="px-5 pb-4 space-y-1.5 border-t pt-3" style={{ borderColor: 'var(--border-card)' }}>
+                    {md.children.map((ad) => (
+                      <div key={`${ad.lord}-${ad.startDate}`} className="flex justify-between text-xs tabular-nums py-1">
+                        <span className="font-semibold">{md.lord}–{ad.lord}</span>
+                        <span style={{ color: 'var(--text-secondary)' }}>{ad.startDate} – {ad.endDate}</span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -1112,7 +585,301 @@ export const KundliTab: React.FC<KundliTabProps> = ({
         </div>
       )}
 
-      {/* Spring-Animated 1:1 Pointer-Tracked House & Planet Inspector Bottom Sheet */}
+      {/* SUB-TAB 4: VARGAS & STRENGTH (D9/D10 Quick Switcher + SAV Bar Chart + D2-D60 Dropdown) */}
+      {subTab === 'vargas' && (
+        <div className="space-y-5">
+          <section
+            className="rounded-3xl p-5 border space-y-4"
+            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border-card)' }}>
+                {(['D9', 'D10'] as const).map((vid) => (
+                  <button
+                    key={vid}
+                    type="button"
+                    onClick={() => setSelectedVarga(vid)}
+                    aria-pressed={selectedVarga === vid}
+                    className="tap-target pressable px-3.5 py-1.5 text-xs font-semibold"
+                    style={{
+                      backgroundColor: selectedVarga === vid ? 'var(--accent-saffron-fill)' : 'transparent',
+                      color: selectedVarga === vid ? '#FFFFFF' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {vid === 'D9' ? 'D9 Navamsa' : 'D10 Dashamsa'}
+                  </button>
+                ))}
+              </div>
+              <select
+                aria-label="All Divisional Charts D1 to D60"
+                value={selectedVarga}
+                onChange={(e) => setSelectedVarga(e.target.value as VargaId)}
+                className="min-h-[44px] px-3 rounded-xl border text-xs font-semibold"
+                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
+              >
+                {(Object.keys(VARGA_NAMES) as VargaId[]).map((vid) => (
+                  <option key={vid} value={vid}>
+                    {vid} — {VARGA_NAMES[vid]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+              {selectedVarga} Lagna: <strong>{RASHI_NAMES[chart.vargas[selectedVarga].lagnaRashi]}</strong>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {chart.planetList.map((p) => {
+                const vr = chart.vargas[selectedVarga].planetRashis[p.id];
+                const vh = chart.vargas[selectedVarga].planetHouses[p.id];
+                return (
+                  <div key={p.id} className="rounded-2xl p-2.5 border text-xs" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}>
+                    <div className="font-semibold">{p.id}</div>
+                    <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                      {RASHI_SHORT[vr]} (H{vh})
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* SAV Bindu Bar Chart + Ephemeris Config */}
+          <section
+            className="rounded-3xl p-5 border space-y-3"
+            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
+          >
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: 'var(--accent-saffron)' }}>
+                Sarvashtakavarga (SAV)
+              </div>
+              <span className="text-xs font-semibold tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                Total {chart.ashtakavarga.totalSav} Bindus
+              </span>
+            </div>
+            <div className="grid grid-cols-6 gap-2 text-center tabular-nums">
+              {chart.ashtakavarga.savByHouse.map((pts, idx) => (
+                <div key={idx} className="rounded-2xl p-2 border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}>
+                  <div className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>H{idx + 1}</div>
+                  <div className="text-sm font-bold mt-0.5" style={{ color: pts >= 28 ? 'var(--accent-sage)' : 'var(--text-primary)' }}>
+                    {pts}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2 pt-2 border-t" style={{ borderColor: 'var(--border-card)' }}>
+              <button
+                type="button"
+                onClick={() => onConfigChange({ ...config, nodeMode: config.nodeMode === 'TRUE' ? 'MEAN' : 'TRUE' })}
+                className="tap-target pressable flex-1 px-3 py-1.5 rounded-xl border text-xs font-semibold"
+                style={{ borderColor: 'var(--border-card)', backgroundColor: 'var(--bg-canvas)' }}
+              >
+                Node: {config.nodeMode}
+              </button>
+              <button
+                type="button"
+                onClick={() => onConfigChange({ ...config, houseSystem: config.houseSystem === 'WHOLE_SIGN' ? 'SRIPATI' : 'WHOLE_SIGN' })}
+                className="tap-target pressable flex-1 px-3 py-1.5 rounded-xl border text-xs font-semibold"
+                style={{ borderColor: 'var(--border-card)', backgroundColor: 'var(--bg-canvas)' }}
+              >
+                {config.houseSystem === 'WHOLE_SIGN' ? 'Whole Sign' : 'Sripati Bhava'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* SUB-TAB 5: BTR SOLVER */}
+      {subTab === 'btr' && (
+        <div className="space-y-5">
+          {candidateDiff && candidateDiff.items.length > 1 && (
+            <section className="rounded-3xl p-5 border space-y-3" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}>
+              <h3 className="font-serif-editorial text-xl font-semibold">Multi-Candidate Family Time Diff</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {candidateDiff.items.map((item) => (
+                  <div key={item.candidate.id} className="rounded-2xl p-3 border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}>
+                    <div className="text-xs font-bold" style={{ color: 'var(--accent-saffron)' }}>
+                      {item.candidate.label} ({item.candidate.time})
+                    </div>
+                    <div className="text-sm font-semibold mt-1">{item.lagnaRashi}</div>
+                    <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{item.lagnaNakshatraPada}</div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="rounded-3xl p-5 border space-y-4" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-serif-editorial text-xl font-semibold">
+                  Birth-Time Rectification ({btrMeta.mode === 'youth' ? 'Under-18 Mode' : 'Adult 18+ Mode'})
+                </h3>
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  Tap what sounds most like you — zero year recall needed (±{profile.sweepWindowMinutes ?? 30}m sweep)
+                </p>
+              </div>
+              {profile.rectifiedTime && (
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1" style={{ backgroundColor: 'var(--accent-sage-soft)', color: 'var(--accent-sage)' }}>
+                  <Lock className="w-3 h-3" /> {profile.rectifiedTime}
+                </span>
+              )}
+            </div>
+
+            {btrMeta.mode === 'youth' ? (
+              <div className="space-y-4">
+                {(
+                  [
+                    {
+                      label: '1. Favorite Subject & Thinking Style',
+                      value: youthAns.subjectStyle,
+                      options: ['STEM/Logic', 'Creative/Arts', 'Sports/Action', 'Business/Organizing'] as const,
+                      onSelect: (v: YouthBtrAnswers['subjectStyle']) => setYouthAns({ ...youthAns, subjectStyle: v }),
+                    },
+                    {
+                      label: '2. Family Position & Siblings',
+                      value: youthAns.familyPosition,
+                      options: ['Eldest child', 'Have older sibling', 'Youngest of 3+', 'Only child'] as const,
+                      onSelect: (v: YouthBtrAnswers['familyPosition']) => setYouthAns({ ...youthAns, familyPosition: v }),
+                    },
+                    {
+                      label: '3. Pre-Exam / Pressure Reaction',
+                      value: youthAns.pressureReaction,
+                      options: ['Calm checklist', 'Last-minute burst', 'Quiet overthinker', 'Highly competitive'] as const,
+                      onSelect: (v: YouthBtrAnswers['pressureReaction']) => setYouthAns({ ...youthAns, pressureReaction: v }),
+                    },
+                    {
+                      label: '4. Biggest Recent Shift',
+                      value: youthAns.recentShift,
+                      options: ['School/city/hostel move', 'Health/fracture/glasses', 'New sport/serious goal', 'Steady at home'] as const,
+                      onSelect: (v: YouthBtrAnswers['recentShift']) => setYouthAns({ ...youthAns, recentShift: v }),
+                    },
+                  ] as const
+                ).map((q) => (
+                  <div key={q.label} className="space-y-2">
+                    <div className="text-xs font-semibold">{q.label}</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {q.options.map((opt) => {
+                        const active = q.value === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => (q.onSelect as (v: string) => void)(opt)}
+                            aria-pressed={active}
+                            className="tap-target pressable px-3 py-2.5 rounded-2xl border text-xs font-semibold text-left"
+                            style={{
+                              backgroundColor: active ? 'var(--accent-saffron-soft)' : 'var(--bg-canvas)',
+                              borderColor: active ? 'var(--accent-saffron)' : 'var(--border-card)',
+                              color: active ? 'var(--accent-saffron)' : 'var(--text-primary)',
+                            }}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {(
+                  [
+                    {
+                      label: '1. Career / Income Start Pattern',
+                      value: adultAns.careerPattern,
+                      options: ['Smooth early start', 'Mid-20s switch/delay', 'Self-started/business', 'Currently building'] as const,
+                      onSelect: (v: AdultBtrAnswers['careerPattern']) => setAdultAns({ ...adultAns, careerPattern: v }),
+                    },
+                    {
+                      label: '2. Living Location vs. Birthplace',
+                      value: adultAns.livingLocation,
+                      options: ['Same birth city', 'Moved within India', 'Moved abroad / frequent travel', 'Multiple relocations'] as const,
+                      onSelect: (v: AdultBtrAnswers['livingLocation']) => setAdultAns({ ...adultAns, livingLocation: v }),
+                    },
+                    {
+                      label: '3. Money & Decision Habit',
+                      value: adultAns.moneyHabit,
+                      options: ['Cautious saver', 'Growth reinvestor', 'Burst earner/spender'] as const,
+                      onSelect: (v: AdultBtrAnswers['moneyHabit']) => setAdultAns({ ...adultAns, moneyHabit: v }),
+                    },
+                    {
+                      label: '4. Core Stress Response',
+                      value: adultAns.stressResponse,
+                      options: ['Take charge head-on', 'Analyze quietly first', 'Talk through with trusted circle'] as const,
+                      onSelect: (v: AdultBtrAnswers['stressResponse']) => setAdultAns({ ...adultAns, stressResponse: v }),
+                    },
+                  ] as const
+                ).map((q) => (
+                  <div key={q.label} className="space-y-2">
+                    <div className="text-xs font-semibold">{q.label}</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {q.options.map((opt) => {
+                        const active = q.value === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => (q.onSelect as (v: string) => void)(opt)}
+                            aria-pressed={active}
+                            className="tap-target pressable px-3 py-2.5 rounded-2xl border text-xs font-semibold text-left"
+                            style={{
+                              backgroundColor: active ? 'var(--accent-saffron-soft)' : 'var(--bg-canvas)',
+                              borderColor: active ? 'var(--accent-saffron)' : 'var(--border-card)',
+                              color: active ? 'var(--accent-saffron)' : 'var(--text-primary)',
+                            }}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleRunBtr}
+              className="tap-target pressable w-full px-4 py-3 rounded-2xl font-semibold text-sm text-white flex items-center justify-center gap-2"
+              style={{ backgroundColor: 'var(--accent-saffron-fill)' }}
+            >
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              Backtest &amp; Score Birth Minutes
+            </button>
+
+            {btrResult && (
+              <div className="rounded-2xl p-4 border space-y-2.5" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--accent-sage)' }}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase" style={{ color: 'var(--accent-sage)' }}>
+                      Winning Minute
+                    </div>
+                    <div className="text-2xl font-bold tabular-nums">{btrResult.winningTime}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onLockRectifiedTime(btrResult.winningTime, btrResult.summaryReason)}
+                    className="tap-target pressable px-4 py-2 rounded-xl font-semibold text-xs text-white flex items-center gap-1"
+                    style={{ backgroundColor: 'var(--accent-sage)' }}
+                  >
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                    Lock This Time
+                  </button>
+                </div>
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  {btrResult.summaryReason}
+                </p>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* House Inspector Spring Bottom Sheet */}
       <SpringBottomSheet
         open={Boolean(selectedHouse)}
         onClose={() => setSelectedHouse(null)}
@@ -1122,14 +889,12 @@ export const KundliTab: React.FC<KundliTabProps> = ({
           <div>
             <div className="flex items-start justify-between mb-3">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--accent-saffron)' }}>
+                <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-saffron)' }}>
                   House {selectedHouse.house} Inspector
                 </div>
-                <h3 className="font-serif-editorial text-2xl font-semibold">
-                  {selectedHouse.rashiName}
-                </h3>
+                <h3 className="font-serif-editorial text-2xl font-semibold">{selectedHouse.rashiName}</h3>
                 <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Rashi Lord: <strong>{selectedHouse.rashiLord}</strong> • Cusp Mid: <span className="tabular-nums">{selectedHouse.dms}</span>
+                  Lord: <strong>{selectedHouse.rashiLord}</strong> • Cusp: <span className="tabular-nums">{selectedHouse.dms}</span>
                 </p>
               </div>
               <button
@@ -1139,54 +904,26 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                 style={{ borderColor: 'var(--border-card)' }}
                 aria-label="Close inspector"
               >
-                <X className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
             {selectedHouse.planets.length === 0 ? (
               <p className="text-sm py-3" style={{ color: 'var(--text-secondary)' }}>
-                No planets occupy House {selectedHouse.house}. Results are governed by Rashi Lord{' '}
-                <strong>{selectedHouse.rashiLord}</strong> (placed in House{' '}
-                {chart.planets[selectedHouse.rashiLord].house}).
+                No planets occupy House {selectedHouse.house}. Governed by {selectedHouse.rashiLord} (in House {chart.planets[selectedHouse.rashiLord].house}).
               </p>
             ) : (
-              <div className="space-y-2.5 max-h-60 overflow-y-auto my-3">
+              <div className="space-y-2.5 max-h-56 overflow-y-auto my-3">
                 {selectedHouse.planets.map((pid) => {
                   const p = chart.planets[pid];
                   return (
-                    <div
-                      key={pid}
-                      className="rounded-xl p-3 border"
-                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-sm">
-                          {p.id} <span className="text-xs font-normal">({p.sanskritName})</span>
-                        </span>
-                        <span className="text-xs font-bold tabular-nums" style={{ color: 'var(--accent-saffron)' }}>
-                          {p.dms}
-                        </span>
+                    <div key={pid} className="rounded-2xl p-3 border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}>
+                      <div className="flex items-center justify-between text-sm font-semibold">
+                        <span>{p.id}</span>
+                        <span className="tabular-nums text-xs" style={{ color: 'var(--accent-saffron)' }}>{p.dms}</span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5 mt-1.5 text-[11px]">
-                        <span className="px-2 py-0.5 rounded-full border" style={{ borderColor: 'var(--border-card)' }}>
-                          {p.dignity}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full border" style={{ borderColor: 'var(--border-card)' }}>
-                          {p.nakshatra.name} P{p.nakshatra.pada}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full border" style={{ borderColor: 'var(--border-card)' }}>
-                          KP Sub: {p.nakshatra.kpSubLord}
-                        </span>
-                        {p.retrograde && p.id !== 'Rahu' && p.id !== 'Ketu' && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">
-                            Retrograde (R)
-                          </span>
-                        )}
-                        {p.combust && (
-                          <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 font-semibold">
-                            Combust (C)
-                          </span>
-                        )}
+                      <div className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
+                        {p.dignity} • {p.nakshatra.name} P{p.nakshatra.pada} • KP Sub: {p.nakshatra.kpSubLord}
                       </div>
                     </div>
                   );
@@ -1201,16 +938,61 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                 setSelectedHouse(null);
                 onAskRishiAboutHouse(hNum);
               }}
-              className="tap-target pressable w-full mt-2 px-4 py-3 rounded-xl font-semibold text-sm text-white flex items-center justify-center gap-2"
+              className="tap-target pressable w-full mt-2 px-4 py-3 rounded-2xl font-semibold text-sm text-white flex items-center justify-center gap-2"
               style={{ backgroundColor: 'var(--accent-saffron-fill)' }}
             >
-              <MessageSquare className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <MessageSquare className="w-4 h-4" aria-hidden="true" />
               Ask Rishi-1 about House {selectedHouse.house}
             </button>
+          </div>
+        )}
+      </SpringBottomSheet>
 
-            <div className="flex items-center justify-center gap-1.5 mt-2 text-[11px]" style={{ color: 'var(--accent-sage)' }}>
-              <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-              Deterministic Topocentric JPL DE440 Ephemeris
+      {/* Planet Shadbala & Dignity Spring Bottom Sheet */}
+      <SpringBottomSheet
+        open={Boolean(selectedPlanet)}
+        onClose={() => setSelectedPlanet(null)}
+        ariaLabel={selectedPlanet ? `${selectedPlanet.id} Details` : 'Planet Details'}
+      >
+        {selectedPlanet && (
+          <div className="space-y-3">
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-saffron)' }}>
+                  Planetary Strength &amp; Dignity
+                </div>
+                <h3 className="font-serif-editorial text-2xl font-semibold">
+                  {selectedPlanet.id} ({selectedPlanet.sanskritName})
+                </h3>
+                <p className="text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                  {selectedPlanet.rashiName} {selectedPlanet.dms} • House {selectedPlanet.house}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPlanet(null)}
+                className="tap-target pressable rounded-full flex items-center justify-center border"
+                style={{ borderColor: 'var(--border-card)' }}
+                aria-label="Close planet sheet"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl p-4 border space-y-2 text-xs" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}>
+              <div><strong>Dignity:</strong> {selectedPlanet.dignity}</div>
+              <div><strong>Nakshatra:</strong> {selectedPlanet.nakshatra.name} Pada {selectedPlanet.nakshatra.pada} (Lord: {selectedPlanet.nakshatra.lord})</div>
+              <div><strong>KP Sub-Lord:</strong> {selectedPlanet.nakshatra.kpSubLord}</div>
+              {isSeven(selectedPlanet.id) && (
+                <div>
+                  <strong>Shadbala:</strong> {chart.shadbala[selectedPlanet.id].totalRupas} Rupas ({chart.shadbala[selectedPlanet.id].percentRequired}% of required)
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-center gap-1.5 text-[11px]" style={{ color: 'var(--accent-sage)' }}>
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              Topocentric JPL DE440 Ephemeris
             </div>
           </div>
         )}

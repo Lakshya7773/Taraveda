@@ -1,5 +1,12 @@
 import type { BirthProfile, KundliChart, PlanetId, RashiIndex, SevenPlanetId, VargaId } from './jyotishTypes';
 import { findActiveDashaAt, getCurrentTransitRashis, RASHI_LORDS } from './jyotishEngine';
+import { computeSiddhanticTelemetry } from './siddhanticEngine';
+import {
+  applyDeshaKalaPatraFilter,
+  computeTajikaVarshaphala,
+  generateSafeUpayas,
+  type SafeUpayaPacket,
+} from './varshaUpayaEngine';
 
 export type RishiLanguage = 'en' | 'hinglish' | 'hi';
 
@@ -35,6 +42,7 @@ export interface RishiResponse {
   citations: RishiCitation[];
   verified: boolean;
   verification?: ConvergenceBreakdown;
+  safeUpaya?: SafeUpayaPacket;
 }
 
 const ADVERSARIAL_PATTERNS: RegExp[] = [
@@ -358,5 +366,23 @@ function buildTopicResponse(
     text = `**${profile.name}'s Verified Chart Summary:** Lagna **${chart.lagna.rashiName}** (${chart.lagna.dms}), Moon **${chart.planets.Moon.rashiName}** (${chart.planets.Moon.nakshatra.name} P${chart.planets.Moon.nakshatra.pada}), Atmakaraka **${ak.planet}** (${ak.dms}).\n\n• **Convergence Verdict:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 gates verified).`;
   }
 
-  return { kind: 'normal', text, citations, verified: true, verification };
+  const adv = computeSiddhanticTelemetry(chart, lang);
+  const birthYear = Number(profile.dob.split('-')[0]) || 1995;
+  const ageYears = Math.max(0, new Date().getFullYear() - birthYear);
+  const dkp = applyDeshaKalaPatraFilter(target.house, { ageYears }, lang);
+  const varsha = computeTajikaVarshaphala(profile, chart, new Date().getFullYear(), lang);
+  const safeUpaya = generateSafeUpayas(chart, ad.lord, new Date().getDay(), false, lang);
+
+  const shiftLine =
+    adv.bhavaShifts.length > 0
+      ? lang === 'hi'
+        ? ` भाव चलित में **${adv.bhavaShifts[0].planet}** ${adv.bhavaShifts[0].chalitHouse}वें भाव में फलित है।`
+        : ` In Bhava Chalit, **${adv.bhavaShifts[0].planet}** shifts from House ${adv.bhavaShifts[0].rashiHouse} to **House ${adv.bhavaShifts[0].chalitHouse}**.`
+      : '';
+  const siddhanticTail =
+    lang === 'hi'
+      ? `\n\n• **सिद्धांतिक v3.0:** त्रि-लग्न **${adv.triLagnaAgreement}** • आत्मकारक **${adv.jaiminiMarkers.atmakaraka}** (कारकांश ${adv.jaiminiMarkers.karakamshaLagna}) • कक्ष्या: **${adv.kakshyaTransitGate.activeTransit}**।${shiftLine}\n• **ताजिक वर्षफल:** ${varsha.summary}\n• **देश-काल-पात्र:** ${dkp}`
+      : `\n\n• **Siddhantic v3.0:** Tri-Lagna **${adv.triLagnaAgreement}** • Jaimini AK **${adv.jaiminiMarkers.atmakaraka}** (Karakamsha ${adv.jaiminiMarkers.karakamshaLagna}, UL ${adv.jaiminiMarkers.upapadaLagna}) • Kakshya: **${adv.kakshyaTransitGate.activeTransit}**.${shiftLine}\n• **Varshaphala:** ${varsha.summary}\n• **Context:** ${dkp}`;
+
+  return { kind: 'normal', text: `${text}${siddhanticTail}`, citations, verified: true, verification, safeUpaya };
 }
