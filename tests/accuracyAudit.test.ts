@@ -10,6 +10,10 @@ import {
   generateSafeUpayas,
 } from '../src/lib/varshaUpayaEngine';
 import { generateFullKundliPdf } from '../src/lib/pdfExport';
+import { evaluateRishiQuery } from '../src/lib/rishiEngine';
+import { analyzeImageFrameQuality, validatePalmPose } from '../src/lib/samudrika/captureQualityGate';
+import { extractPalmFeatures } from '../src/lib/samudrika/featureExtractor';
+import { evaluateSamudrikaShastra } from '../src/lib/samudrika/samudrikaEvaluator';
 import {
   evaluateDayTimeline,
   evaluateMonthTimeline,
@@ -333,6 +337,8 @@ describe('Phase 1: Astronomical & Jyotish Accuracy Audit', () => {
     expect(pkt.advanced_telemetry.kakshyaBars.length).toBe(4);
     expect(pkt.advanced_telemetry.d60Summary.length).toBe(9);
     expect(pkt.safe_upaya.trustBadge).toBe('Classical Upaya • Zero Commercial Upsells');
+    expect(pkt.shastric_canon.threePillars.house).toBe(10);
+    expect(pkt.shastric_canon.scripturalLineage.length).toBeGreaterThanOrEqual(3);
   });
 
   it('computes Tajika Varshaphala Muntha, Desha-Kala-Patra, and Dusthana Upaya gemstone blocking', () => {
@@ -360,5 +366,50 @@ describe('Phase 1: Astronomical & Jyotish Accuracy Audit', () => {
     expect(pdfText).toContain('%%EOF');
     expect(pdfText).toContain('TARAVEDA - JANAM KUNDLI DOSSIER');
     expect(pdfText).toContain('SAV = 337');
+
+    // Verify Conversational Rishi-1 outputs zero raw degrees or jargon in main body
+    const rishiEn = evaluateRishiQuery('When will my career grow?', profile, chart, 'en');
+    const rishiHi = evaluateRishiQuery('मेरा करियर कैसा रहेगा?', profile, chart, 'hi');
+    expect(rishiEn.text).not.toContain('°');
+    expect(rishiEn.text).not.toMatch(/\b(Vargottama|Dusthana|Maraka|Bhanga|Muntha|Rupas|bindus)\b/i);
+    expect(rishiHi.text).not.toContain('°');
+  });
+
+  it('evaluates Samudrika capture quality gate, canonical normalization, and ±2% noise reproducibility', () => {
+    // Frame quality rejection on dark frame
+    const dark = new Uint8ClampedArray(32 * 32 * 4).fill(20);
+    const fq = analyzeImageFrameQuality(dark, 32, 32);
+    expect(fq.lightingOk).toBe(false);
+
+    // Valid open palm landmarks
+    const pts = new Array(21).fill(null).map(() => ({ x: 0.5, y: 0.5, z: 0 }));
+    pts[0] = { x: 0.5, y: 0.82, z: 0 };
+    pts[2] = { x: 0.33, y: 0.65, z: 0 };
+    pts[4] = { x: 0.22, y: 0.5, z: 0 };
+    pts[5] = { x: 0.41, y: 0.54, z: 0 };
+    pts[6] = { x: 0.4, y: 0.41, z: 0 };
+    pts[8] = { x: 0.38, y: 0.21, z: 0 };
+    pts[9] = { x: 0.49, y: 0.52, z: 0 };
+    pts[10] = { x: 0.49, y: 0.37, z: 0 };
+    pts[12] = { x: 0.49, y: 0.16, z: 0 };
+    pts[13] = { x: 0.57, y: 0.54, z: 0 };
+    pts[14] = { x: 0.58, y: 0.41, z: 0 };
+    pts[16] = { x: 0.6, y: 0.22, z: 0 };
+    pts[17] = { x: 0.64, y: 0.58, z: 0 };
+    pts[18] = { x: 0.67, y: 0.48, z: 0 };
+    pts[20] = { x: 0.71, y: 0.32, z: 0 };
+
+    const pose = validatePalmPose(pts, 0.95, 'Right');
+    expect(pose.passed).toBe(true);
+    const fv1 = extractPalmFeatures(pts, 'Right');
+    const fv2 = {
+      ...fv1,
+      palm: fv1.palm ? { ...fv1.palm, index_to_ring: fv1.palm.index_to_ring * 1.01 } : undefined,
+    };
+    const chart = computeKundliChart(REFERENCE_CHARTS[2].profile, DEFAULT_CFG, Date.UTC(2026, 5, 1));
+    const rep1 = evaluateSamudrikaShastra(fv1, chart, 'en');
+    const rep2 = evaluateSamudrikaShastra(fv2, chart, 'en');
+    expect(rep1.quantizedBuckets).toEqual(rep2.quantizedBuckets);
+    expect(rep1.dpdpNotice).toContain('discarded immediately');
   });
 });

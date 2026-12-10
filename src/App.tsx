@@ -123,7 +123,7 @@ export const App: React.FC = () => {
 
   if (!loaded) {
     return (
-      <div className="h-[100dvh] flex items-center justify-center">
+      <div className="min-h-[100dvh] flex items-center justify-center">
         <BrandMark size={28} className="animate-pulse" />
       </div>
     );
@@ -131,7 +131,7 @@ export const App: React.FC = () => {
 
   if (showIntake || !activeProfile || !chart) {
     return (
-      <div className="h-[100dvh] overflow-y-auto pt-safe pb-safe">
+      <div className="min-h-[100dvh] overflow-y-auto pt-[calc(var(--safe-top)+0.75rem)] pb-[calc(var(--safe-bottom)+1.5rem)] px-[var(--fluid-pad-x)]">
         <IntakeFlow
           existingCount={profiles.length}
           onComplete={handleAddProfile}
@@ -142,10 +142,10 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden">
+    <div className="min-h-[100dvh] flex flex-col">
       {/* Top Translucent App Bar */}
       <header
-        className="pt-safe px-4 pb-2.5 border-b shrink-0 no-print chrome-translucent z-20"
+        className="sticky top-0 pt-[calc(var(--safe-top)+0.75rem)] px-[var(--fluid-pad-x)] pb-2.5 border-b shrink-0 no-print chrome-translucent z-20"
         style={{ borderColor: 'var(--border-card)' }}
       >
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
@@ -257,8 +257,8 @@ export const App: React.FC = () => {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto px-4 pt-4">
-        <div className="max-w-2xl mx-auto h-full">
+      <main className="flex-1 min-w-0 px-[var(--fluid-pad-x)] pt-3 pb-[calc(var(--safe-bottom)+5.5rem)]">
+        <div className="max-w-2xl mx-auto min-w-0">
           {activeTab === 'today' && (
             <TodayTab
               profile={activeProfile}
@@ -320,10 +320,10 @@ export const App: React.FC = () => {
       {/* Bottom Translucent Navigation Bar */}
       <nav
         aria-label="Primary Navigation"
-        className="border-t px-2 pt-1.5 pb-safe shrink-0 no-print chrome-translucent z-20"
+        className="fixed bottom-0 inset-x-0 border-t px-2 pt-1.5 pb-[calc(var(--safe-bottom)+0.375rem)] shrink-0 no-print chrome-translucent z-20"
         style={{ borderColor: 'var(--border-card)' }}
       >
-        <div className="max-w-2xl mx-auto grid grid-cols-4 gap-1">
+        <div className="w-[min(92vw,420px)] mx-auto grid grid-cols-4 gap-1">
           {(
             [
               { id: 'today', label: 'Today', icon: Sun },
@@ -340,14 +340,14 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 aria-current={active ? 'page' : undefined}
-                className="tap-target pressable flex flex-col items-center justify-center py-1 rounded-xl"
+                className="tap-target pressable min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl"
                 style={{
                   color: active ? 'var(--accent-saffron)' : 'var(--text-secondary)',
                   backgroundColor: active ? 'var(--accent-saffron-soft)' : 'transparent',
                 }}
               >
-                <Icon className="w-5 h-5" strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
-                <span className="text-[11px] font-semibold mt-0.5 tracking-wide">{tab.label}</span>
+                <Icon className="w-5 h-5 shrink-0" strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
+                <span className="max-w-full truncate text-[var(--text-micro)] font-semibold mt-0.5 tracking-wide">{tab.label}</span>
               </button>
             );
           })}

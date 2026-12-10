@@ -28,38 +28,39 @@ export const Rishi1TraceDrawer: React.FC<Rishi1TraceDrawerProps> = ({
       ariaLabel="Rishi-1 Classical Verification Trace"
     >
       <div
-        className="-m-5 -mt-3 p-5 rounded-t-3xl space-y-4 max-h-[82dvh] overflow-y-auto"
+        className="-m-5 -mt-3 p-[var(--fluid-card-pad)] pb-[calc(var(--safe-bottom)+1rem)] rounded-t-3xl space-y-4 max-h-[88dvh] overflow-y-auto overscroll-contain"
         style={{
           backgroundColor: '#0E111D',
           color: '#F8FAFC',
         }}
       >
-        {/* Header */}
+        {/* Sticky Header */}
+        <div className="sticky top-0 z-10 pt-1 pb-2 -mx-1 px-1 space-y-3" style={{ backgroundColor: '#0E111D' }}>
         <div className="flex items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest" style={{ color: '#D4AF37' }}>
-              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              {packet.engine_version}
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="tv-pill-text">{packet.engine_version}</span>
             </div>
             <h3 className="font-serif-editorial text-xl font-semibold mt-0.5 text-white">
               {packet.confidence_tier} ({packet.convergence_score})
             </h3>
             <span
-              className="inline-block mt-1 text-[10px] font-mono tabular-nums px-2 py-0.5 rounded-full border"
+              className="tv-pill mt-1 text-[10px] font-mono tabular-nums border"
               style={{
                 backgroundColor: 'rgba(24, 29, 48, 0.72)',
                 borderColor: 'rgba(212, 175, 55, 0.28)',
                 color: '#D4AF37',
               }}
             >
-              Tri-Lagna: {adv.triLagnaAgreement}
+              <span className="tv-pill-text">Tri-Lagna: {adv.triLagnaAgreement}</span>
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close Rishi-1 Trace"
-            className="tap-target pressable rounded-full flex items-center justify-center border"
+            className="tap-target pressable shrink-0 rounded-full flex items-center justify-center border"
             style={{ borderColor: 'rgba(212, 175, 55, 0.28)', color: '#F8FAFC' }}
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -88,16 +89,17 @@ export const Rishi1TraceDrawer: React.FC<Rishi1TraceDrawerProps> = ({
                 type="button"
                 onClick={() => setTab(t.id)}
                 aria-pressed={active}
-                className="tap-target pressable px-2 py-2 rounded-xl text-[11px] font-semibold text-center"
+                className="tap-target pressable min-w-0 px-2 py-2 rounded-xl text-[11px] font-semibold text-center leading-tight"
                 style={{
                   backgroundColor: active ? '#D4AF37' : 'transparent',
                   color: active ? '#0E111D' : '#CBD5E1',
                 }}
               >
-                {t.label}
+                <span className="tv-pill-text block">{t.label}</span>
               </button>
             );
           })}
+        </div>
         </div>
 
         {/* TAB 1: Proof Chain (6-Step Convergence + Active/Cancelled Yogas) */}
@@ -121,14 +123,106 @@ export const Rishi1TraceDrawer: React.FC<Rishi1TraceDrawerProps> = ({
                     <Clock className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" aria-hidden="true" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-white">
-                      Step {st.step}: {st.layer}{' '}
-                      <span className="text-[10px] font-normal text-slate-400">({st.rule_ref})</span>
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-white">
+                      <span>Step {st.step}: {st.layer}</span>
+                      <span
+                        className="tv-pill text-[10px] font-medium border"
+                        style={{
+                          backgroundColor: 'rgba(212, 175, 55, 0.1)',
+                          borderColor: 'rgba(212, 175, 55, 0.3)',
+                          color: '#D4AF37',
+                        }}
+                      >
+                        <span className="tv-pill-text">
+                          {st.source_book ? `${st.source_book} • ${st.citation ?? st.rule_ref}` : st.rule_ref}
+                        </span>
+                      </span>
                     </div>
                     <div className="text-[11px] text-slate-300 tabular-nums mt-0.5">{st.finding}</div>
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div
+              className="rounded-2xl p-4 border space-y-3"
+              style={{
+                backgroundColor: 'rgba(24, 29, 48, 0.72)',
+                borderColor: 'rgba(212, 175, 55, 0.22)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: '#D4AF37' }}>
+                  Shastric Pillars (Bhava • Bhavesha • Karaka)
+                </div>
+                <span className="text-[10px] font-mono tabular-nums text-emerald-300">
+                  {packet.shastric_canon.threePillars.alignedCount}/3 Aligned
+                </span>
+              </div>
+
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,125px),1fr))] gap-2 text-xs">
+                {[
+                  {
+                    label: 'Bhava',
+                    sub: `House ${packet.shastric_canon.threePillars.house}`,
+                    ok: packet.shastric_canon.threePillars.bhavaOk,
+                  },
+                  {
+                    label: 'Bhavesha',
+                    sub: packet.shastric_canon.threePillars.bhavesha,
+                    ok: packet.shastric_canon.threePillars.bhaveshaOk,
+                  },
+                  {
+                    label: 'Karaka',
+                    sub: packet.shastric_canon.threePillars.karaka,
+                    ok: packet.shastric_canon.threePillars.karakaOk,
+                  },
+                ].map((dot) => (
+                  <div
+                    key={dot.label}
+                    className="rounded-xl p-2 border border-white/10 flex items-center gap-2"
+                  >
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                        dot.ok ? 'bg-emerald-400' : 'bg-amber-400'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-white">{dot.label}</div>
+                      <div className="text-[10px] text-slate-400 truncate">{dot.sub}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {packet.shastric_canon.badges.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {packet.shastric_canon.badges.map((b) => (
+                    <span
+                      key={b}
+                      className="text-[10px] px-2.5 py-1 rounded-full border font-medium"
+                      style={{
+                        backgroundColor: 'rgba(212, 175, 55, 0.1)',
+                        borderColor: 'rgba(212, 175, 55, 0.3)',
+                        color: '#FDE68A',
+                      }}
+                    >
+                      {b}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/10">
+                {packet.shastric_canon.scripturalLineage.map((src) => (
+                  <span
+                    key={src}
+                    className="text-[10px] px-2 py-0.5 rounded-md bg-white/5 text-slate-300 border border-white/10"
+                  >
+                    {src}
+                  </span>
+                ))}
+              </div>
             </div>
 
             <div
@@ -211,7 +305,7 @@ export const Rishi1TraceDrawer: React.FC<Rishi1TraceDrawerProps> = ({
               <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: '#D4AF37' }}>
                 Jaimini Karakas & Arudha Padas
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,145px),1fr))] gap-2 text-xs">
                 {[
                   { k: 'Atmakaraka (AK)', v: adv.jaiminiMarkers.atmakaraka },
                   { k: 'Karakamsha (D9)', v: adv.jaiminiMarkers.karakamshaLagna },

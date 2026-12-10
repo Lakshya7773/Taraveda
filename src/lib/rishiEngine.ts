@@ -1,12 +1,6 @@
 import type { BirthProfile, KundliChart, PlanetId, RashiIndex, SevenPlanetId, VargaId } from './jyotishTypes';
 import { findActiveDashaAt, getCurrentTransitRashis, RASHI_LORDS } from './jyotishEngine';
-import { computeSiddhanticTelemetry } from './siddhanticEngine';
-import {
-  applyDeshaKalaPatraFilter,
-  computeTajikaVarshaphala,
-  generateSafeUpayas,
-  type SafeUpayaPacket,
-} from './varshaUpayaEngine';
+import { generateSafeUpayas, type SafeUpayaPacket } from './varshaUpayaEngine';
 
 export type RishiLanguage = 'en' | 'hinglish' | 'hi';
 
@@ -288,24 +282,66 @@ export function evaluateRishiQuery(
   return buildTopicResponse(topic, lang, profile, chart, baseCitations);
 }
 
+const BANNED_JARGON_RE =
+  /\b(Vargottama|Dusthana|Maraka|Bhanga|Muntha|Kakshya|Shadbala|Ashtakavarga|Karakamsha|Bhava Chalit|Sudarshana|Gandanta|Mrityu Bhaga|Pushkara|Shashtiamsa|Varsheshvara)\b/gi;
+
+export function sanitizeConversationalOutput(text: string): string {
+  return text
+    .replace(/\d+\s*°(?:\s*\d+\s*['′]?)?(?:\s*\d+\s*["″]?)?/g, '')
+    .replace(/°/g, '')
+    .replace(/\b\d+(?:\.\d+)?\s*(?:Rupas?|bindus?|arc-?(?:min|sec)s?)\b/gi, '')
+    .replace(/\([^)]*(?:BPHS|Phaladeepika|Jataka|Ch\.\s*\d+)[^)]*\)/gi, '')
+    .replace(BANNED_JARGON_RE, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function buildHouseAnswer(
   lang: RishiLanguage,
   name: string,
   houseNum: number,
-  rashiName: string,
-  lord: PlanetId,
-  lordHouse: number,
-  lordDignity: string,
-  occList: string,
+  _rashiName: string,
+  _lord: PlanetId,
+  _lordHouse: number,
+  _lordDignity: string,
+  _occList: string,
   v: ConvergenceBreakdown
 ): string {
+  const strongSupport = v.gatesPassed >= 3;
   if (lang === 'hi') {
-    return `${name} की कुंडली में **भाव ${houseNum}** में **${rashiName}** है, जिसके स्वामी **${lord}** भाव ${lordHouse} में **${lordDignity}** हैं।\n\n• **भाव में ग्रह:** ${occList || 'कोई ग्रह नहीं'}\n• **4-पॉइंट सत्यापन:** **${v.convergenceLevel}** (${v.gatesPassed}/4 गेट उत्तीर्ण • ${v.targetVarga}: ${v.vargaDignity} • SAV: ${v.savBindus} बिंदु)`;
+    return sanitizeConversationalOutput(
+      `${name}, आपके जीवन के इस क्षेत्र (भाव ${houseNum}) में अभी ${
+        strongSupport ? 'मज़बूत सहयोग और आगे बढ़ने के स्पष्ट संकेत हैं' : 'धैर्य और शांत तैयारी से काम लेने का समय है'
+      }।\n\n• **अभी क्या चल रहा है:** ${
+        strongSupport
+          ? 'आपके प्रयासों को सही समय और अनुभव का साथ मिल रहा है।'
+          : 'हाल के दिनों में चीज़ें थोड़ी धीमी लग सकती हैं ताकि आपकी नींव और पक्की हो सके।'
+      }\n• **अगला व्यावहारिक कदम:** एक समय में एक मुख्य लक्ष्य चुनें और रोज़ाना थोड़ा-थोड़ा निरंतर प्रयास करें।`
+    );
   }
   if (lang === 'hinglish') {
-    return `${name} ke chart mein **House ${houseNum}** mein **${rashiName}** hai aur lord **${lord}** House ${lordHouse} mein **${lordDignity}** hain.\n\n• **Occupants:** ${occList || 'Empty house'}\n• **4-Point Convergence:** **${v.convergenceLevel}** (${v.gatesPassed}/4 gates • ${v.targetVarga}: ${v.vargaDignity} • SAV: ${v.savBindus} bindus)`;
+    return sanitizeConversationalOutput(
+      `${name}, aapki life ke is area (House ${houseNum}) mein abhi ${
+        strongSupport ? 'kaafi accha support aur steady growth dikh rahi hai' : 'thoda patience aur calm planning rakhna best rahega'
+      }.\n\n• **Abhi kya chal raha hai:** ${
+        strongSupport
+          ? 'Aapke efforts aur timing dono match ho rahe hain.'
+          : 'Cheezein thodi slow lag sakti hain taaki aap apni base strong kar sakein.'
+      }\n• **Next Practical Step:** Roz 15 minute apni top priority par focus karein aur impulsive decisions avoid karein.`
+    );
   }
-  return `In ${name}'s chart, **House ${houseNum}** holds **${rashiName}**, ruled by **${lord}** in **House ${lordHouse}** (**${lordDignity}**).\n\n• **Occupants:** ${occList || 'Unoccupied — governed by house lord & aspects.'}\n• **4-Point Convergence:** **${v.convergenceLevel}** (${v.gatesPassed}/4 gates • ${v.targetVarga}: ${v.vargaDignity} • SAV: ${v.savBindus} bindus).`;
+  return sanitizeConversationalOutput(
+    `${name}, this area of your life (House ${houseNum}) currently shows ${
+      strongSupport
+        ? 'steady momentum and grounded support when you stay consistent.'
+        : 'a quieter building phase where patience pays off more than rushing.'
+    }\n\n• **What's happening beneath the surface:** ${
+      strongSupport
+        ? 'Your current chapter aligns naturally with practical action and visible progress.'
+        : 'Things may feel slightly slower right now so you can strengthen your foundations first.'
+    }\n• **One Practical Next Step:** Focus on one clear priority this week and check the verification pill below if you'd like to inspect the chart math.`
+  );
 }
 
 function buildTopicResponse(
@@ -335,54 +371,48 @@ function buildTopicResponse(
     { label: 'Nakshatra Pada', value: `${lordPos.nakshatra.name} P${lordPos.nakshatra.pada}` },
   ];
 
+  const safeUpaya = generateSafeUpayas(chart, ad.lord, new Date().getDay(), false, lang);
+  const strong = verification.gatesPassed >= 3;
+
   let text = '';
-  if (topic === 'career') {
-    text =
-      lang === 'hi'
-        ? `**करियर एवं दशम भाव (D1 + D10):** दशमेश **${lordPos.id}** भाव ${lordPos.house} (${lordPos.dignity}) में हैं और **Shadbala ${verification.shadbalaPct}%** है।\n\n• **सक्रिय त्रि-दशा:** विंशोत्तरी **${md.lord}-${ad.lord}**, योगिनी **${chart.activeYogini.md.yogini}**, चर **${chart.activeChara.md.rashiName}**।\n• **निष्कर्ष:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 सत्यापित)।`
-        : lang === 'hinglish'
-          ? `**Career (D1 + D10 Dashamsa):** 10th Lord **${lordPos.id}** D1 House ${lordPos.house} (${lordPos.dignity}) mein aur **Shadbala ${verification.shadbalaPct}%** par hai.\n\n• **Triple-Dasha:** Vimshottari **${md.lord}-${ad.lord}**, Yogini **${chart.activeYogini.md.yogini}**, Chara **${chart.activeChara.md.rashiName}**.\n• **Verdict:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 gates passed).`
-          : `**Career & Vocation (D1 + D10 Dashamsa):** 10th Lord **${lordPos.id}** is in House ${lordPos.house} (**${lordPos.dignity}**) with **${verification.shadbalaPct}%** Shadbala and **${verification.savBindus}** SAV bindus.\n\n• **Convergence Verdict:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 gates verified across D10, Shadbala/SAV, Triple-Dasha, and Gochar Double Transit).`;
-  } else if (topic === 'marriage') {
-    const manglikNote = chart.manglik.isManglik
-      ? 'Active Kuja Dosha (check partner symmetry).'
-      : chart.manglik.cancelled
-        ? 'Kuja Dosha cancelled via Dosha Bhanga.'
-        : 'No Kuja Dosha.';
-    text =
-      lang === 'hi'
-        ? `**विवाह एवं सप्तम भाव (D1 + D9 नवांश):** सप्तमेश **${lordPos.id}** भाव ${lordPos.house} (${lordPos.dignity}) में हैं।\n\n• **मांगलिक स्थिति:** ${chart.manglik.reason}\n• **निष्कर्ष:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 गेट)।`
-        : lang === 'hinglish'
-          ? `**Marriage & D9 Navamsa:** 7th Lord **${lordPos.id}** House ${lordPos.house} (${lordPos.dignity}) mein aur D9 mein ${verification.vargaDignity} par hai.\n\n• **Manglik Check:** ${manglikNote}\n• **Verdict:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 gates).`
-          : `**Partnership & Marriage (D1 + D9 Navamsa):** 7th Lord **${lordPos.id}** sits in House ${lordPos.house} (**${lordPos.dignity}**) with **${verification.shadbalaPct}%** Shadbala.\n\n• **Manglik Status:** ${manglikNote}\n• **Convergence Verdict:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 gates verified).`;
-  } else if (topic === 'finance') {
-    text = `**Property & Wealth (D1 + D4 Chaturthamsa):** 4th Lord **${lordPos.id}** occupies House ${lordPos.house} (**${lordPos.dignity}**) with **${verification.savBindus}** SAV bindus and **${verification.shadbalaPct}%** Shadbala.\n\n• **Convergence Verdict:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 gates verified).`;
-  } else if (topic === 'health') {
-    text = `**Vitality & Resilience (1st & 6th Axis):** 6th Lord **${lordPos.id}** is in House ${lordPos.house} (**${lordPos.dignity}**), with Lagna Lord **${chart.lagna.rashiLord}** at **${chart.shadbala[isSevenPlanet(chart.lagna.rashiLord) ? chart.lagna.rashiLord : 'Sun'].percentRequired}%** Shadbala.\n\n• **Convergence Verdict:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 gates verified).`;
-  } else if (topic === 'dasha') {
-    text = `**Triple-Dasha Alignment:**\n• **Vimshottari:** ${verification.vimshottariActive}\n• **Yogini:** ${verification.yoginiActive}\n• **Jaimini Chara:** ${verification.charaActive}\n\n• **Convergence Verdict:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 gates verified).`;
+  if (lang === 'hi') {
+    const topicAnswer: Record<typeof topic, string> = {
+      career: `${profile.name}, करियर के मामले में अभी आपका समय ${strong ? 'स्थिर प्रगति और पहचान बनाने का है' : 'नींव मज़बूत करने और धैर्य से तैयारी करने का है'}। जल्दबाज़ी के बजाय लगातार और व्यवस्थित काम आपको आगे ले जाएगा।`,
+      marriage: `${profile.name}, रिश्तों और साझेदारी में अभी शांत संवाद और आपसी समझ सबसे बड़ी ताक़त है। ${chart.manglik.cancelled ? 'किसी भी पुराने अवरोध को लेकर चिंता करने की ज़रूरत नहीं है क्योंकि कुंडली में प्राकृतिक संतुलन मौजूद है।' : 'धैर्य और स्पष्ट बातचीत से विश्वास गहरा होगा।'}`,
+      finance: `${profile.name}, धन और स्थिरता के लिहाज़ से अभी बचत और सोच-समझकर निवेश करने का समय है। अचानक बड़े जोखिम लेने से बचें और नियमित योजना पर टिके रहें।`,
+      health: `${profile.name}, सेहत और मानसिक शांति के लिए अभी अपनी दिनचर्या को संतुलित रखना सबसे कारगर रहेगा। अच्छी नींद और हल्की शारीरिक सक्रियता ऊर्जा को बनाए रखेगी।`,
+      dasha: `${profile.name}, अभी आपका जीवन अध्याय अनुशासन और दीर्घकालिक स्पष्टता की ओर इशारा कर रहा है। जो काम आप आज धैर्य से शुरू करेंगे, उसका असर आगे चलकर बहुत ठोस रहेगा।`,
+      overview: `${profile.name}, आपकी कुंडली की कुल ऊर्जा अभी शांत आत्मविश्वास और व्यावहारिक कदम उठाने का समर्थन कर रही है। अपने मुख्य लक्ष्य पर ध्यान केंद्रित रखें।`,
+    };
+    text = `${topicAnswer[topic]}\n\n• **अभी क्या चल रहा है:** ${strong ? 'आपके प्रयासों और समय के बीच अच्छा तालमेल बन रहा है।' : 'धीमी गति आपको सही दिशा परखने और गलतियाँ सुधारने का मौका दे रही है।'}\n• **आगे क्या खुल रहा है:** विश्वसनीय लोगों की सलाह और नियमित मेहनत से आने वाले महीनों में स्पष्ट सुधार दिखेगा।\n\n**अगला व्यावहारिक कदम:** ${safeUpaya.behavioralUpaya}`;
+  } else if (lang === 'hinglish') {
+    const topicAnswer: Record<typeof topic, string> = {
+      career: `${profile.name}, career ke hisaab se abhi aapka phase ${strong ? 'steady growth aur recognition ka hai' : 'apni base strong karne aur patience rakhne ka hai'}. Short-cuts ki jagah consistent kaam aapko strong position mein layega.`,
+      marriage: `${profile.name}, relationships aur partnership mein abhi calm communication aur mutual respect sabse zaroori hai. Overthinking kam karke clear baat karne se trust build hoga.`,
+      finance: `${profile.name}, paise aur savings ke liye abhi steady planning best rahegi. Impulsive spending avoid karein aur long-term stability par focus karein.`,
+      health: `${profile.name}, health aur peace of mind ke liye abhi apni daily routine, sleep aur light exercise ko regular rakhna sabse helpful rahega.`,
+      dasha: `${profile.name}, aapka current life chapter discipline aur long-term clarity maang raha hai. Jo kaam aap abhi patience se build karenge, woh aage chal kar solid result dega.`,
+      overview: `${profile.name}, aapke chart ki overall energy abhi grounded decisions aur steady progress ko support kar rahi hai.`,
+    };
+    text = `${topicAnswer[topic]}\n\n• **Abhi kya chal raha hai:** ${strong ? 'Aapke efforts ko natural timing ka support mil raha hai.' : 'Thodi slow speed aapko better planning karne ka space de rahi hai.'}\n• **Aage kya khul raha hai:** Consistent routine aur trusted guidance se aane wale months mein clarity badhegi.\n\n**One Practical Next Step:** ${safeUpaya.behavioralUpaya}`;
   } else {
-    const ak = chart.charaKarakas[0];
-    text = `**${profile.name}'s Verified Chart Summary:** Lagna **${chart.lagna.rashiName}** (${chart.lagna.dms}), Moon **${chart.planets.Moon.rashiName}** (${chart.planets.Moon.nakshatra.name} P${chart.planets.Moon.nakshatra.pada}), Atmakaraka **${ak.planet}** (${ak.dms}).\n\n• **Convergence Verdict:** **${verification.convergenceLevel}** (${verification.gatesPassed}/4 gates verified).`;
+    const topicAnswer: Record<typeof topic, string> = {
+      career: `The short answer, ${profile.name}, is that your career chapter favors ${strong ? 'steady, visible momentum and thoughtful leadership' : 'patient skill-building and quiet preparation before your next leap'}. Consistency matters far more than speed right now.`,
+      marriage: `${profile.name}, in love and partnership, this period rewards emotional honesty and unhurried listening. ${chart.manglik.cancelled ? 'Reassuringly, classic friction patterns in your chart are naturally softened, so focus on real-world trust.' : 'Warmth and clear expectations will deepen your bond.'}`,
+      finance: `When it comes to money and security, ${profile.name}, you are in a phase that rewards disciplined saving and measured choices over impulsive risks.`,
+      health: `For your energy and peace of mind, ${profile.name}, protecting your sleep rhythm and keeping a calm morning routine will make the biggest difference right now.`,
+      dasha: `Your current life chapter (${md.lord}–${ad.lord} phase) is nudging you toward steadiness, clearer boundaries, and building things that last rather than chasing quick wins.`,
+      overview: `Overall, ${profile.name}, your chart points toward grounded confidence—when you simplify your priorities and stay steady, the right doors open naturally.`,
+    };
+    text = `${topicAnswer[topic]}\n\n• **Why things may have felt this way recently:** ${strong ? 'Your ongoing efforts are lining up well with supportive timing.' : 'A slightly slower pace right now is helping you refine your direction without burning out.'}\n• **What opens up next:** Staying consistent with trusted mentors and daily structure brings clearer progress over the coming months.\n\n**One Practical Next Step:** ${safeUpaya.behavioralUpaya}`;
   }
 
-  const adv = computeSiddhanticTelemetry(chart, lang);
-  const birthYear = Number(profile.dob.split('-')[0]) || 1995;
-  const ageYears = Math.max(0, new Date().getFullYear() - birthYear);
-  const dkp = applyDeshaKalaPatraFilter(target.house, { ageYears }, lang);
-  const varsha = computeTajikaVarshaphala(profile, chart, new Date().getFullYear(), lang);
-  const safeUpaya = generateSafeUpayas(chart, ad.lord, new Date().getDay(), false, lang);
-
-  const shiftLine =
-    adv.bhavaShifts.length > 0
-      ? lang === 'hi'
-        ? ` भाव चलित में **${adv.bhavaShifts[0].planet}** ${adv.bhavaShifts[0].chalitHouse}वें भाव में फलित है।`
-        : ` In Bhava Chalit, **${adv.bhavaShifts[0].planet}** shifts from House ${adv.bhavaShifts[0].rashiHouse} to **House ${adv.bhavaShifts[0].chalitHouse}**.`
-      : '';
-  const siddhanticTail =
-    lang === 'hi'
-      ? `\n\n• **सिद्धांतिक v3.0:** त्रि-लग्न **${adv.triLagnaAgreement}** • आत्मकारक **${adv.jaiminiMarkers.atmakaraka}** (कारकांश ${adv.jaiminiMarkers.karakamshaLagna}) • कक्ष्या: **${adv.kakshyaTransitGate.activeTransit}**।${shiftLine}\n• **ताजिक वर्षफल:** ${varsha.summary}\n• **देश-काल-पात्र:** ${dkp}`
-      : `\n\n• **Siddhantic v3.0:** Tri-Lagna **${adv.triLagnaAgreement}** • Jaimini AK **${adv.jaiminiMarkers.atmakaraka}** (Karakamsha ${adv.jaiminiMarkers.karakamshaLagna}, UL ${adv.jaiminiMarkers.upapadaLagna}) • Kakshya: **${adv.kakshyaTransitGate.activeTransit}**.${shiftLine}\n• **Varshaphala:** ${varsha.summary}\n• **Context:** ${dkp}`;
-
-  return { kind: 'normal', text: `${text}${siddhanticTail}`, citations, verified: true, verification, safeUpaya };
+  return {
+    kind: 'normal',
+    text: sanitizeConversationalOutput(text),
+    citations,
+    verified: true,
+    verification,
+    safeUpaya,
+  };
 }

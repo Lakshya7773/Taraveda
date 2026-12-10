@@ -269,9 +269,9 @@ export const KundliTab: React.FC<KundliTabProps> = ({
           </div>
         </div>
 
-        <div key={chartStyle} className="chart-crossfade max-w-[340px] mx-auto my-3">
+        <div key={chartStyle} className="chart-crossfade w-full max-w-[min(92vw,400px)] aspect-square mx-auto my-3">
           {chartStyle === 'north' ? (
-            <svg viewBox="0 0 400 400" className="w-full h-auto select-none">
+            <svg viewBox="0 0 400 400" className="w-full h-full select-none">
               <rect x="8" y="8" width="384" height="384" fill="none" stroke="var(--border-card)" strokeWidth="2" />
               <line x1="8" y1="8" x2="392" y2="392" stroke="var(--border-card)" strokeWidth="1.5" />
               <line x1="392" y1="8" x2="8" y2="392" stroke="var(--border-card)" strokeWidth="1.5" />
@@ -322,7 +322,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
               })}
             </svg>
           ) : (
-            <svg viewBox="0 0 400 400" className="w-full h-auto select-none">
+            <svg viewBox="0 0 400 400" className="w-full h-full select-none">
               {Array.from({ length: 12 }).map((_, rashiIdx) => {
                 const cell = SOUTH_RASHI_CELL[rashiIdx];
                 const x = 8 + cell.col * 96;
@@ -395,7 +395,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
       </section>
 
       {/* BELOW CHART: Horizontal Pill Sub-Navigation (Renders ONE category at a time) */}
-      <div className="flex gap-2 overflow-x-auto pb-1 no-print">
+      <div className="flex gap-2 min-w-0 max-w-full overflow-x-auto pb-1 no-print">
         {(
           [
             { id: 'summary', label: 'Summary' },
@@ -410,7 +410,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
             type="button"
             onClick={() => setSubTab(t.id)}
             aria-pressed={subTab === t.id}
-            className="tap-target pressable px-4 py-2 rounded-full border text-xs font-semibold whitespace-nowrap"
+            className="tap-target pressable shrink-0 tv-pill px-4 py-2 border text-xs font-semibold"
             style={{
               backgroundColor: subTab === t.id ? 'var(--accent-saffron-fill)' : 'var(--bg-card)',
               borderColor: subTab === t.id ? 'var(--accent-saffron-fill)' : 'var(--border-card)',
@@ -629,7 +629,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
               {selectedVarga} Lagna: <strong>{RASHI_NAMES[chart.vargas[selectedVarga].lagnaRashi]}</strong>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,100px),1fr))] gap-2">
               {chart.planetList.map((p) => {
                 const vr = chart.vargas[selectedVarga].planetRashis[p.id];
                 const vh = chart.vargas[selectedVarga].planetHouses[p.id];
@@ -759,7 +759,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                 ).map((q) => (
                   <div key={q.label} className="space-y-2">
                     <div className="text-xs font-semibold">{q.label}</div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,135px),1fr))] gap-2">
                       {q.options.map((opt) => {
                         const active = q.value === opt;
                         return (

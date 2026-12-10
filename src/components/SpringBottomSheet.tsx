@@ -157,7 +157,7 @@ export const SpringBottomSheet: React.FC<SpringBottomSheetProps> = ({
     >
       <div
         ref={sheetRef}
-        className="w-full max-w-lg rounded-t-3xl p-5 pt-3 border-t shadow-2xl pb-safe"
+        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-3xl p-[var(--fluid-card-pad)] pt-3 border-t shadow-2xl pb-[calc(var(--safe-bottom)+1rem)]"
         style={{
           backgroundColor: 'var(--bg-card)',
           borderColor: 'var(--border-card)',

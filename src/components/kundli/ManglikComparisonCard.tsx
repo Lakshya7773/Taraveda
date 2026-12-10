@@ -42,19 +42,19 @@ export const ManglikComparisonCard: React.FC<ManglikComparisonCardProps> = ({
         </div>
 
         {/* 4 Reference Pills */}
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,115px),1fr))] gap-1.5">
           {res.references.map((ref) => (
             <div
               key={ref.reference}
-              className="rounded-xl px-2.5 py-1.5 border text-[11px] flex items-center justify-between"
+              className="tv-pill rounded-xl px-2.5 py-1.5 border text-[11px] justify-between"
               style={{
                 backgroundColor: ref.manglikNorth ? 'rgba(212, 175, 55, 0.14)' : 'rgba(255, 255, 255, 0.03)',
                 borderColor: ref.manglikNorth ? 'rgba(212, 175, 55, 0.45)' : 'rgba(255, 255, 255, 0.1)',
                 color: ref.manglikNorth ? '#FDE68A' : '#94A3B8',
               }}
             >
-              <span className="font-semibold">{ref.reference}</span>
-              <span className="tabular-nums font-mono text-[10px]">
+              <span className="tv-pill-text font-semibold">{ref.reference}</span>
+              <span className="tabular-nums font-mono text-[10px] shrink-0">
                 H{ref.house} {ref.manglikNorth ? '• M' : ''}
               </span>
             </div>

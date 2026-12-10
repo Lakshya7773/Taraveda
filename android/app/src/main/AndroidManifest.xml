@@ -36,6 +36,7 @@
         </provider>
     </application>
 
-    <!-- 100% Offline Permissions (No INTERNET permission; local mic for offline SpeechRecognizer) -->
+    <!-- 100% Offline Permissions (No INTERNET permission; local mic & camera for offline Samudrika/Voice) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
 </manifest>

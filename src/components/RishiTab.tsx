@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Heart, Mic, MicOff, PhoneCall, Send, ShieldAlert, ShieldCheck, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Heart, Mic, MicOff, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { BirthProfile, ChartConfig, KundliChart } from '../lib/jyotishTypes';
 import {
   evaluateRishiQuery,
@@ -10,8 +10,7 @@ import {
 import { evaluateRishi1PlaybookClient } from '../lib/rishi1Playbook';
 import { MatchTab } from './MatchTab';
 import { Rishi1LiveThinking } from './rishi1/Rishi1LiveThinking';
-import { Rishi1UpayaCard } from './rishi1/Rishi1UpayaCard';
-import { Rishi1VerificationBadge } from './rishi1/Rishi1VerificationBadge';
+import { AskTaraMessage } from './rishi1/AskTaraMessage';
 import type { SafeUpayaPacket } from '../lib/varshaUpayaEngine';
 import { speakText, startVoiceInput, stopOfflineSpeech } from '../lib/voiceEngine';
 
@@ -330,138 +329,40 @@ export const RishiTab: React.FC<RishiTabProps> = ({
 
             {messages.map((m) => {
               const verifyOpen = openVerifyId === m.id;
+              if (m.role === 'rishi' && !m.stage1) {
+                return (
+                  <div key={m.id} className="flex justify-start">
+                    <AskTaraMessage
+                      id={m.id}
+                      kind={m.kind}
+                      text={m.text}
+                      verified={m.verified}
+                      verification={m.verification}
+                      safeUpaya={m.safeUpaya}
+                      packet={rishi1Packet}
+                      lang={lang}
+                      isSpeaking={speakingMsgId === m.id}
+                      verifyOpen={verifyOpen}
+                      onToggleSpeak={() => handleToggleSpeak(m.id, m.text)}
+                      onToggleVerify={() => setOpenVerifyId(verifyOpen ? null : m.id)}
+                      onOpenTrace={() => onOpenTrace(lang)}
+                    />
+                  </div>
+                );
+              }
+
               return (
                 <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div
-                    className="max-w-[92%] rounded-3xl p-4 border text-sm leading-relaxed"
+                    className="w-full max-w-[min(92%,100%)] min-w-0 rounded-3xl p-[var(--fluid-card-pad)] border text-sm leading-relaxed"
                     style={{
                       backgroundColor:
-                        m.role === 'user'
-                          ? 'var(--accent-saffron-fill)'
-                          : m.kind === 'crisis'
-                            ? 'var(--accent-kumkum-soft)'
-                            : 'var(--bg-card)',
-                      borderColor:
-                        m.kind === 'crisis' || m.kind === 'firewall'
-                          ? 'var(--accent-kumkum)'
-                          : 'var(--border-card)',
+                        m.role === 'user' ? 'var(--accent-saffron-fill)' : 'var(--bg-card)',
+                      borderColor: 'var(--border-card)',
                       color: m.role === 'user' ? '#FFFFFF' : 'var(--text-primary)',
                     }}
                   >
-                    {m.stage1 ? (
-                      <Rishi1LiveThinking />
-                    ) : (
-                      <>
-                        {m.kind === 'firewall' && (
-                          <div className="flex items-center gap-1.5 text-xs font-bold mb-1.5" style={{ color: 'var(--accent-kumkum)' }}>
-                            <ShieldAlert className="w-4 h-4" />
-                            Firewall Notice
-                          </div>
-                        )}
-                        {m.kind === 'crisis' && (
-                          <div className="flex items-center gap-2 text-xs font-bold mb-2" style={{ color: 'var(--accent-kumkum)' }}>
-                            <PhoneCall className="w-4 h-4" />
-                            Tele-MANAS Helpline (24×7 India): 14416
-                          </div>
-                        )}
-
-                        <div>{renderFormattedText(m.text)}</div>
-
-                        {m.role === 'rishi' && m.text.trim().length > 0 && (
-                          <div className="mt-2 flex items-center justify-end">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleSpeak(m.id, m.text)}
-                              className={`tap-target pressable inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
-                                speakingMsgId === m.id ? 'animate-pulse' : ''
-                              }`}
-                              style={{
-                                backgroundColor: 'var(--bg-canvas)',
-                                borderColor: speakingMsgId === m.id ? 'var(--accent-saffron)' : 'var(--border-card)',
-                                color: speakingMsgId === m.id ? 'var(--accent-saffron)' : 'var(--text-secondary)',
-                              }}
-                              aria-label={speakingMsgId === m.id ? 'Stop reading answer' : 'Read Aloud'}
-                            >
-                              {speakingMsgId === m.id ? (
-                                <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
-                              ) : (
-                                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              )}
-                              <span>{speakingMsgId === m.id ? 'Stop' : 'Read Aloud'}</span>
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Max 3 Citation Pills */}
-                        {m.citations && m.citations.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 mt-3 pt-2.5 border-t" style={{ borderColor: 'var(--border-card)' }}>
-                            {m.citations.slice(0, 3).map((c) => (
-                              <span
-                                key={`${c.label}-${c.value}`}
-                                className="text-[11px] px-2.5 py-0.5 rounded-full border tabular-nums"
-                                style={{
-                                  backgroundColor: 'var(--bg-canvas)',
-                                  borderColor: 'var(--border-card)',
-                                  color: 'var(--text-secondary)',
-                                }}
-                              >
-                                <strong>{c.label}:</strong> {c.value}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        {m.verified && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
-                            <div className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--accent-sage)' }}>
-                              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                              Verified against birth chart
-                            </div>
-                            <Rishi1VerificationBadge
-                              packet={rishi1Packet}
-                              lang={lang}
-                              onOpenTrace={() => onOpenTrace(lang)}
-                            />
-                          </div>
-                        )}
-
-                        {/* Collapsed 4-Point Convergence Verification Drawer */}
-                        {m.verification && (
-                          <div className="mt-2 pt-2 border-t" style={{ borderColor: 'var(--border-card)' }}>
-                            <button
-                              type="button"
-                              onClick={() => setOpenVerifyId(verifyOpen ? null : m.id)}
-                              aria-expanded={verifyOpen}
-                              className="tap-target pressable w-full flex items-center justify-between text-xs font-semibold"
-                              style={{ color: 'var(--text-secondary)' }}
-                            >
-                              <span>
-                                4-Point Convergence Verification ({m.verification.convergenceLevel})
-                              </span>
-                              <ChevronDown className={`w-4 h-4 transition-transform ${verifyOpen ? 'rotate-180' : ''}`} />
-                            </button>
-
-                            {verifyOpen && (
-                              <div className="mt-2 rounded-2xl p-3 border text-xs space-y-1.5" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}>
-                                {m.verification.gates.map((g) => (
-                                  <div key={g.label} className="flex items-start justify-between gap-2 text-[11px]">
-                                    <div>
-                                      <span className="font-semibold">{g.label}: </span>
-                                      <span style={{ color: 'var(--text-secondary)' }}>{g.detail}</span>
-                                    </div>
-                                    <span className="font-bold shrink-0" style={{ color: g.passed ? 'var(--accent-sage)' : 'var(--accent-kumkum)' }}>
-                                      {g.passed ? 'PASS' : 'WAIT'}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {m.safeUpaya && <Rishi1UpayaCard upaya={m.safeUpaya} />}
-                      </>
-                    )}
+                    {m.stage1 ? <Rishi1LiveThinking /> : <div>{renderFormattedText(m.text)}</div>}
                   </div>
                 </div>
               );

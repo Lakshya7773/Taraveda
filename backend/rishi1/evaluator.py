@@ -10,6 +10,8 @@ from .advanced_engine import (
     compute_tri_lagna_convergence,
 )
 from .upaya_and_varsha import compute_tajika_varshaphala, generate_safe_upayas
+from .shastric_canon import build_shastric_canon
+from .canon_predicates import evaluate_compiled_canon
 
 RULES_PATH = Path(__file__).parent / "playbook_rules.json"
 with RULES_PATH.open("r", encoding="utf-8") as f:
@@ -488,6 +490,19 @@ def evaluate_rishi1_playbook(
     varshaphala = compute_tajika_varshaphala(chart_data, birth_year=birth_year, lang=lang)
     active_dasha_planet = vim_ad or vim_md or l10
     safe_upaya = generate_safe_upayas(chart_data, active_planet=active_dasha_planet, lang=lang)
+    shastric_canon = build_shastric_canon(chart_data, transits=transits, domain="career")
+    canon_matches = evaluate_compiled_canon(chart_data, active_dashas, transits=transits, lang=lang, limit=5)
+
+    for idx, cm in enumerate(canon_matches, start=len(trace_steps) + 1):
+        trace_steps.append({
+            "step": idx,
+            "layer": f"{cm['source_book']}",
+            "rule_ref": cm["citation"],
+            "source_book": cm["source_book"],
+            "citation": cm["citation"],
+            "finding": cm["meaning"],
+            "passed": True,
+        })
 
     return {
         "engine_version": "Rishi-1 v3.0 Siddhantic (JPL DE440 • Lahiri)",
@@ -496,9 +511,11 @@ def evaluate_rishi1_playbook(
         "active_rules": active_rules,
         "cancelled_rules": cancelled_rules,
         "trace_steps": trace_steps,
+        "compiled_canon_matches": canon_matches,
         "playbook_directives": directives[:5],
         "varshaphala_summary": varshaphala,
         "safe_upaya": safe_upaya,
+        "shastric_canon": shastric_canon,
         "advanced_telemetry": {
             "tri_lagna_agreement": tri_lagna["label"],
             "critical_degrees": chalit_and_deg["critical_degrees"],

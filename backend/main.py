@@ -1,5 +1,5 @@
 import json
-from typing import Any, Dict, Literal
+from typing import Any, Dict, Literal, Optional
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -8,6 +8,8 @@ from .rishi1.evaluator import evaluate_rishi1_playbook
 from .rishi1.narrative import LIVE_REASONING_STAGES, build_grounded_narrative
 from .rishi1.upaya_and_varsha import apply_desha_kala_patra_filter, record_resonance_trace
 from .rishi1.gun_milan_manglik import evaluate_mangal_dosha
+from .rishi1.samudrika_engine import evaluate_samudrika_shastra
+from .rishi1.narrator import synthesize_samudrika_narrative
 
 app = FastAPI(title="TaraVeda Rishi-1 API", version="3.0.0")
 
@@ -40,43 +42,67 @@ class ManglikMatchRequest(BaseModel):
     lang: Literal["en", "hi"] = "en"
 
 
+class SamudrikaRequest(BaseModel):
+    feature_vector: Dict[str, Any] = Field(default_factory=dict)
+    natal_chart: Optional[Dict[str, Any]] = None
+    lang: Literal["en", "hi"] = "en"
+
+
 @app.post("/api/today")
 def api_today(req: ChartRequest) -> Dict[str, Any]:
     packet = evaluate_rishi1_playbook(req.chart_data, req.active_dashas, req.transits, req.lang)
     brief = build_grounded_narrative("Today's Daily Brief", packet, req.lang)
-    return {"lang": req.lang, "brief": brief["answer"], "upayas": brief["ethical_upayas"], "rishi1_packet": packet}
+    return {
+        "lang": req.lang,
+        "narrative_text": brief["narrative_text"],
+        "brief": brief["answer"],
+        "upayas": brief["ethical_upayas"],
+        "rishi1_packet": packet,
+    }
 
 
 @app.post("/api/kundli")
 def api_kundli(req: ChartRequest) -> Dict[str, Any]:
     packet = evaluate_rishi1_playbook(req.chart_data, req.active_dashas, req.transits, req.lang)
-    return {"lang": req.lang, "rishi1_packet": packet}
+    brief = build_grounded_narrative("Kundli Overview", packet, req.lang)
+    return {
+        "lang": req.lang,
+        "narrative_text": brief["narrative_text"],
+        "rishi1_packet": packet,
+    }
 
 
 @app.post("/api/timeline")
 def api_timeline(req: ChartRequest) -> Dict[str, Any]:
     packet = evaluate_rishi1_playbook(req.chart_data, req.active_dashas, req.transits, req.lang)
     brief = build_grounded_narrative("Selected Timeline Window", packet, req.lang)
-    return {"lang": req.lang, "timeline_summary": brief["answer"], "rishi1_packet": packet}
+    return {
+        "lang": req.lang,
+        "narrative_text": brief["narrative_text"],
+        "timeline_summary": brief["answer"],
+        "rishi1_packet": packet,
+    }
 
 
 @app.post("/api/ask-tara")
 def api_ask_tara(req: AskTaraRequest) -> Dict[str, Any]:
     packet = evaluate_rishi1_playbook(req.chart_data, req.active_dashas, req.transits, req.lang)
-    synthesis = build_grounded_narrative(req.question, packet, req.lang)
+    ctx = {
+        "age_years": req.age_years,
+        "marital_status": req.marital_status,
+        "occupation_type": req.occupation_type,
+        "focus_domain": req.focus_domain,
+    }
+    synthesis = build_grounded_narrative(req.question, packet, req.lang, user_context=ctx)
     dkp = apply_desha_kala_patra_filter(
         7 if "marriage" in req.question.lower() or "partner" in req.question.lower() else 10,
-        {
-            "age_years": req.age_years,
-            "marital_status": req.marital_status,
-            "occupation_type": req.occupation_type,
-            "focus_domain": req.focus_domain,
-        },
+        ctx,
         req.lang,
     )
     return {
         "lang": req.lang,
         "question": req.question,
+        "narrative_text": synthesis["narrative_text"],
         "answer": synthesis["answer"],
         "desha_kala_patra": dkp,
         "ethical_upayas": synthesis["ethical_upayas"],
@@ -96,6 +122,29 @@ def api_match_manglik(req: ManglikMatchRequest) -> Dict[str, Any]:
         "partner_a": evaluate_mangal_dosha(req.partner_a, req.partner_b, req.lang),
         "partner_b": evaluate_mangal_dosha(req.partner_b, req.partner_a, req.lang),
     }
+
+
+@app.post("/api/compatibility")
+def api_compatibility(req: ManglikMatchRequest) -> Dict[str, Any]:
+    pa = evaluate_mangal_dosha(req.partner_a, req.partner_b, req.lang)
+    pb = evaluate_mangal_dosha(req.partner_b, req.partner_a, req.lang)
+    packet = evaluate_rishi1_playbook(req.partner_a, {}, {}, req.lang)
+    summary_q = "How is marriage & partner compatibility?" if req.lang == "en" else "विवाह और जीवनसाथी का तालमेल कैसा रहेगा?"
+    brief = build_grounded_narrative(summary_q, packet, req.lang)
+    return {
+        "lang": req.lang,
+        "partner_a": pa,
+        "partner_b": pb,
+        "narrative_text": brief["narrative_text"],
+        "rishi1_packet": packet,
+    }
+
+
+@app.post("/api/samudrika")
+def api_samudrika(req: SamudrikaRequest) -> Dict[str, Any]:
+    packet = evaluate_samudrika_shastra(req.feature_vector, natal_chart=req.natal_chart, lang=req.lang)
+    narrative_text = synthesize_samudrika_narrative(packet, lang=req.lang)
+    return {"narrative_text": narrative_text, "samudrika_packet": packet}
 
 
 @app.post("/api/ask-tara/stream")

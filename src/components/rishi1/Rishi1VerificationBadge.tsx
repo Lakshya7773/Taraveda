@@ -22,7 +22,7 @@ export const Rishi1VerificationBadge: React.FC<Rishi1VerificationBadgeProps> = (
     <button
       type="button"
       onClick={onOpenTrace}
-      className="tap-target pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-colors"
+      className="tap-target pressable tv-pill px-3 py-1.5 text-[var(--text-micro)] font-semibold border transition-colors text-left"
       style={{
         backgroundColor: 'rgba(24, 29, 48, 0.88)',
         borderColor: 'rgba(212, 175, 55, 0.38)',
@@ -30,7 +30,7 @@ export const Rishi1VerificationBadge: React.FC<Rishi1VerificationBadgeProps> = (
       }}
     >
       <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-      <span className="tabular-nums">{label}</span>
+      <span className="tv-pill-text tabular-nums">{label}</span>
     </button>
   );
 };

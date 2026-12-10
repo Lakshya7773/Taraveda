@@ -33,15 +33,15 @@ export const Rishi1UpayaCard: React.FC<Rishi1UpayaCardProps> = ({ upaya }) => {
           Ethical Upaya • {upaya.targetPlanet}
         </div>
         <span
-          className="inline-flex items-center gap-1 text-[10px] font-mono tabular-nums px-2 py-0.5 rounded-full border"
+          className="tv-pill text-[10px] font-mono tabular-nums border"
           style={{
             backgroundColor: 'rgba(24, 29, 48, 0.85)',
             borderColor: 'rgba(212, 175, 55, 0.28)',
             color: '#6EE7B7',
           }}
         >
-          <Clock className="w-3 h-3" aria-hidden="true" />
-          {upaya.horaWindow.badgeText}
+          <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span className="tv-pill-text">{upaya.horaWindow.badgeText}</span>
         </span>
       </div>
 

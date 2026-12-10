@@ -22,6 +22,9 @@ import { Rishi1DailySpotlight } from './rishi1/Rishi1DailySpotlight';
 import { Rishi1UpayaCard } from './rishi1/Rishi1UpayaCard';
 import { InsightResonanceBar } from './rishi1/InsightResonanceBar';
 import { Rishi1VerificationBadge } from './rishi1/Rishi1VerificationBadge';
+import { SamudrikaScannerModal } from './samudrika/SamudrikaScannerModal';
+import { SamudrikaReportCard } from './samudrika/SamudrikaReportCard';
+import { evaluateSamudrikaShastra, type SamudrikaReportPacket } from '../lib/samudrika/samudrikaEvaluator';
 import { generatePlainLanguageBlueprint } from '../lib/plainLanguageNarrator';
 import { generatePrivacySafeShareCard } from '../lib/shareCard';
 import { speakText, stopOfflineSpeech } from '../lib/voiceEngine';
@@ -58,6 +61,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [mala, setMala] = useState<number>(() => getMalaCount());
   const [calibrations, setCalibrations] = useState<CalibrationEntry[]>([]);
+  const [samudrikaOpen, setSamudrikaOpen] = useState(false);
+  const [samudrikaReport, setSamudrikaReport] = useState<SamudrikaReportPacket | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -235,7 +240,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         </div>
 
         {/* Abhijit Muhurta & Rahu Kaal Side-by-Side Pills */}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,135px),1fr))] gap-[var(--fluid-gap)]">
           <div
             className="rounded-2xl p-3 border"
             style={{ backgroundColor: 'var(--accent-sage-soft)', borderColor: 'var(--accent-sage)' }}
@@ -307,7 +312,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: 'var(--text-secondary)' }}>
           Quick Actions
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,100px),1fr))] gap-2">
           <button
             type="button"
             onClick={onAskRishi}
@@ -477,7 +482,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,135px),1fr))] gap-2">
                 {slots.map((s) => (
                   <div
                     key={`${s.isDay}-${s.index}`}
@@ -501,7 +506,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               <div className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
                 Daily Accuracy Calibration
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,100px),1fr))] gap-2">
                 {(
                   [
                     { id: 'spot_on', label: 'Spot On' },
@@ -532,6 +537,26 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             </div>
 
             <Rishi1UpayaCard upaya={rishi1Packet.safe_upaya} />
+
+            {/* Samudrika Shastra (On-Device Palmistry & Face) */}
+            <div className="space-y-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setSamudrikaOpen(true)}
+                className="tap-target pressable w-full px-4 py-3 rounded-2xl border text-xs font-semibold flex items-center justify-center gap-2"
+                style={{
+                  backgroundColor: '#0E111D',
+                  borderColor: 'rgba(212, 175, 55, 0.35)',
+                  color: '#D4AF37',
+                }}
+              >
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                Palmistry &amp; Face Scan (Samudrika)
+              </button>
+              {samudrikaReport && (
+                <SamudrikaReportCard profileName={profile.name} report={samudrikaReport} />
+              )}
+            </div>
           </div>
         )}
       </section>
@@ -542,6 +567,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         ruleId={rishi1Packet.active_rules[0]?.rule_id ?? 'TODAY_PANCHANG'}
         convergenceScore={rishi1Packet.convergence_score}
         rectified={Boolean(profile.rectifiedTime)}
+      />
+
+      <SamudrikaScannerModal
+        open={samudrikaOpen}
+        onClose={() => setSamudrikaOpen(false)}
+        onComplete={(fv) => {
+          const rep = evaluateSamudrikaShastra(fv, chart, ttsLang === 'hi-IN' ? 'hi' : 'en');
+          setSamudrikaReport(rep);
+          setSamudrikaOpen(false);
+        }}
       />
     </div>
   );

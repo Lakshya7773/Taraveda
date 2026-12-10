@@ -135,11 +135,12 @@ export const Rishi1DailySpotlight: React.FC<Rishi1DailySpotlightProps> = ({
       </div>
 
       <h3 className="font-serif-editorial text-[21px] font-semibold text-white">
-        {topRule.name}{' '}
-        <span className="text-xs font-normal text-slate-300">({topRule.classical_source})</span>
+        Today&apos;s Active Focus: {topRule.name}
       </h3>
 
-      <p className="text-sm leading-relaxed text-slate-200">{topRule.guidance}</p>
+      <p className="text-sm leading-[1.6] text-slate-200">
+        {topRule.guidance} Tap the verification badge above if you want to inspect the classical proof and planetary math.
+      </p>
 
       <div className="flex items-center justify-between gap-2 pt-1">
         <button

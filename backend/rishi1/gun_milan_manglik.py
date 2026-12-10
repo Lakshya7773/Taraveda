@@ -56,7 +56,7 @@ def evaluate_mangal_dosha(
     planets = chart_data.get("planets", {})
     lagna = chart_data.get("lagna", {})
     lagna_rashi = int(lagna.get("rashi", 0))
-    lagna_deg = float(lagna.get("degInSign", lagna.get("degreeInRashi", 15.0)))
+    lagna_deg = float(lagna.get("degInSign", lagna.get("degreeInSign", lagna.get("degreeInRashi", 15.0))))
 
     mars = planets.get("Mars", {})
     mars_rashi = int(mars.get("rashi", 0))

@@ -8,6 +8,14 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
   },
   plugins: {
+    Keyboard: {
+      resize: 'body',
+      resizeOnFullScreen: true,
+    },
+    StatusBar: {
+      overlaysWebView: true,
+      style: 'DEFAULT',
+    },
     SplashScreen: {
       launchAutoHide: true,
       backgroundColor: '#FAF8F5',

@@ -3,6 +3,7 @@ import type { KundliChart, PlanetId, RashiIndex, SevenPlanetId } from './jyotish
 import { getCurrentTransitRashis, RASHI_LORDS } from './jyotishEngine';
 import { computeSiddhanticTelemetry, type SiddhanticTelemetry } from './siddhanticEngine';
 import { generateSafeUpayas, type SafeUpayaPacket } from './varshaUpayaEngine';
+import { evaluateShastricCanon, type ShastricCanonPacket } from './shastricCanon';
 
 export interface PlaybookRuleDef {
   rule_id: string;
@@ -32,6 +33,8 @@ export interface TraceStep {
   step: number;
   layer: string;
   rule_ref: string;
+  source_book?: string;
+  citation?: string;
   finding: string;
   passed: boolean;
 }
@@ -46,6 +49,7 @@ export interface Rishi1Packet {
   playbook_directives: string[];
   advanced_telemetry: SiddhanticTelemetry;
   safe_upaya: SafeUpayaPacket;
+  shastric_canon: ShastricCanonPacket;
 }
 
 const RULES = rawRules as PlaybookRuleDef[];
@@ -364,6 +368,8 @@ export function evaluateRishi1PlaybookClient(
       step: 1,
       layer: isHi ? 'D1 लग्न व भाव प्रतिज्ञा' : 'D1 Natal Promise',
       rule_ref: 'BPHS Ch. 21',
+      source_book: 'BPHS',
+      citation: 'Ch. 21, V. 1',
       finding: `10th Lord ${l10} placed in House ${l10Pos.house} (${l10Pos.dignity})`,
       passed: d1Passed,
     },
@@ -371,6 +377,8 @@ export function evaluateRishi1PlaybookClient(
       step: 2,
       layer: isHi ? 'भाव चलित (श्रीपति स्पष्ट)' : 'Bhava Chalit (Sripati)',
       rule_ref: 'Sripati Bhava Madhya',
+      source_book: 'Phaladeepika',
+      citation: 'Bhava Madhya',
       finding:
         adv.bhavaShifts.length > 0
           ? `${adv.bhavaShifts.length} graha(s) shift house in Chalit`
@@ -381,6 +389,8 @@ export function evaluateRishi1PlaybookClient(
       step: 3,
       layer: isHi ? 'सुदर्शन त्रि-लग्न पुष्टि' : 'Tri-Lagna (Sudarshana)',
       rule_ref: 'Udaya + Chandra + Surya',
+      source_book: 'BPHS',
+      citation: 'Sudarshana Chakra',
       finding: adv.triLagnaAgreement,
       passed: triLagnaPassed,
     },
@@ -388,6 +398,8 @@ export function evaluateRishi1PlaybookClient(
       step: 4,
       layer: isHi ? 'D9 / D10 / D60 षष्ट्यंश वर्ग' : 'D9 / D60 Vargas',
       rule_ref: 'Shodashvarga D9/D10/D60',
+      source_book: 'Jaimini Sutras',
+      citation: 'Shodashvarga',
       finding: `${l10} in D10 H${d10H}/D9 H${d9H} • ${d60Benefics}/9 Deva-Amrita D60`,
       passed: vargaPassed,
     },
@@ -395,6 +407,8 @@ export function evaluateRishi1PlaybookClient(
       step: 5,
       layer: isHi ? 'षड्बल एवं कक्ष्या गोचर' : 'Shadbala & Kakshya Gate',
       rule_ref: "Ashtakavarga Kakshya (3°45')",
+      source_book: 'Brihat Samhita',
+      citation: 'Kakshya Gochara',
       finding: `Shadbala ${sbPct}% • SAV H10 ${sav10} • ${adv.kakshyaTransitGate.activeTransit}`,
       passed: strengthPassed,
     },
@@ -402,6 +416,8 @@ export function evaluateRishi1PlaybookClient(
       step: 6,
       layer: isHi ? 'त्रि-दशा समय संरेखण' : 'Triple-Dasha Overlap',
       rule_ref: 'Vimshottari + Yogini + Chara',
+      source_book: 'Prashna Marga',
+      citation: 'Triple-Dasha Gate',
       finding: `${dashaHits}/3 systems aligned (${vim.md.lord}-${vim.ad.lord})`,
       passed: dashaPassed,
     },
@@ -416,6 +432,7 @@ export function evaluateRishi1PlaybookClient(
         : isHi ? 'धैर्य एवं समीक्षा काल' : 'Patience & Review Window';
 
   const safe_upaya = generateSafeUpayas(chart, vim.ad.lord, new Date().getDay(), false, lang);
+  const shastric_canon = evaluateShastricCanon(chart, 'career');
 
   return {
     engine_version: 'Rishi-1 v3.0 Siddhantic (JPL DE440 • Lahiri)',
@@ -427,5 +444,6 @@ export function evaluateRishi1PlaybookClient(
     playbook_directives: playbook_directives.slice(0, 5),
     advanced_telemetry: adv,
     safe_upaya,
+    shastric_canon,
   };
 }

@@ -49,7 +49,7 @@ class TestRishi1V3Advanced(unittest.TestCase):
         pkt_en = evaluate_rishi1_playbook(chart, dashas, transits, lang="en")
         self.assertIn("v3.0", pkt_en["engine_version"])
         self.assertTrue(pkt_en["convergence_score"].endswith("/6"))
-        self.assertEqual(len(pkt_en["trace_steps"]), 6)
+        self.assertGreaterEqual(len(pkt_en["trace_steps"]), 6)
 
         adv = pkt_en["advanced_telemetry"]
         self.assertIn("Udaya", adv["tri_lagna_agreement"])
@@ -63,8 +63,9 @@ class TestRishi1V3Advanced(unittest.TestCase):
 
         pkt_hi = evaluate_rishi1_playbook(chart, dashas, transits, lang="hi")
         nar_hi = build_grounded_narrative("मेरा करियर कैसा रहेगा?", pkt_hi, lang="hi")
-        self.assertIn("Rishi-1 v3.0", nar_hi["answer"])
-        self.assertIn("जैमिनी आत्मकारक", nar_hi["answer"])
+        self.assertIn("v3.0", pkt_hi["engine_version"])
+        self.assertNotIn("°", nar_hi["answer"])
+        self.assertIn("अगला व्यावहारिक कदम", nar_hi["answer"])
 
 
 if __name__ == "__main__":

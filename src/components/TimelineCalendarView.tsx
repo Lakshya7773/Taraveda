@@ -155,7 +155,7 @@ export const TimelineCalendarView: React.FC<TimelineCalendarViewProps> = ({
         </div>
 
         {/* 4 Timeframe Pills */}
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,100px),1fr))] gap-1.5">
           {(
             [
               { id: 'day', label: 'Today' },
@@ -169,14 +169,14 @@ export const TimelineCalendarView: React.FC<TimelineCalendarViewProps> = ({
               type="button"
               onClick={() => setCalMode(m.id)}
               aria-pressed={calMode === m.id}
-              className="tap-target pressable px-2 rounded-xl border text-[11px] font-semibold"
+              className="tap-target pressable min-w-0 px-2 py-1.5 rounded-xl border text-[var(--text-micro)] font-semibold leading-tight"
               style={{
                 backgroundColor: calMode === m.id ? 'var(--accent-saffron-fill)' : 'var(--bg-canvas)',
                 borderColor: calMode === m.id ? 'var(--accent-saffron-fill)' : 'var(--border-card)',
                 color: calMode === m.id ? '#FFFFFF' : 'var(--text-primary)',
               }}
             >
-              {m.label}
+              <span className="tv-pill-text block">{m.label}</span>
             </button>
           ))}
         </div>
@@ -308,7 +308,7 @@ export const TimelineCalendarView: React.FC<TimelineCalendarViewProps> = ({
                 Jan 2027 – Dec 2027
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,135px),1fr))] gap-2">
               <input
                 type="date"
                 value={rangeStart}

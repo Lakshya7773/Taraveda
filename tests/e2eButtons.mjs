@@ -103,6 +103,7 @@ async function runAuditForViewport(browser, viewport) {
   await page.getByRole('button', { name: /4-Point Convergence Verification/i }).click();
   await page.getByRole('button', { name: /Verified by Rishi-1/i }).first().click();
   await page.waitForSelector('text=6-Step Siddhantic Convergence');
+  await page.waitForSelector('text=Shastric Pillars');
   await page.getByRole('button', { name: 'Jaimini & Degrees', exact: true }).click();
   await page.waitForSelector('text=Jaimini Karakas & Arudha Padas');
   await page.getByRole('button', { name: 'Kakshya Timing', exact: true }).click();
@@ -183,6 +184,11 @@ async function runAuditForViewport(browser, viewport) {
   await malaBtn.click();
   assert((await page.locator('text=/3\\s*\\/\\s*108/').count()) >= 1, 'Japa Mala incremented to 3 / 108');
   await page.getByRole('button', { name: 'Spot On' }).first().click();
+  await page.getByRole('button', { name: /Palmistry & Face Scan/i }).click();
+  await page.waitForSelector('text=Processed on-device');
+  await page.getByRole('button', { name: /Run On-Device Palm Scan/i }).click();
+  await page.waitForSelector('text=Geometric & Shastric Proof');
+  await page.getByRole('button', { name: /Geometric & Shastric Proof/i }).click();
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForSelector('text=Abhijit Muhurta');
   console.log('✓ Today Tab (3-Card Sanctuary, More Daily Tools, Reload) verified');
