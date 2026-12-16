@@ -4,9 +4,12 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  Hand,
+  Heart,
   MessageSquare,
   Moon,
   Share2,
+  ShieldCheck,
   Sparkles,
   Sun,
   Volume2,
@@ -15,7 +18,7 @@ import {
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
-import type { BirthProfile, KundliChart } from '../lib/jyotishTypes';
+import type { BirthProfile, ChartConfig, KundliChart } from '../lib/jyotishTypes';
 import type { Rishi1Packet } from '../lib/rishi1Playbook';
 import { computePanchang, computeVedicNumerology } from '../lib/panchangEngine';
 import { Rishi1DailySpotlight } from './rishi1/Rishi1DailySpotlight';
@@ -24,6 +27,8 @@ import { InsightResonanceBar } from './rishi1/InsightResonanceBar';
 import { Rishi1VerificationBadge } from './rishi1/Rishi1VerificationBadge';
 import { SamudrikaScannerModal } from './samudrika/SamudrikaScannerModal';
 import { SamudrikaReportCard } from './samudrika/SamudrikaReportCard';
+import { MatchTab } from './MatchTab';
+import { SpringBottomSheet } from './SpringBottomSheet';
 import { evaluateSamudrikaShastra, type SamudrikaReportPacket } from '../lib/samudrika/samudrikaEvaluator';
 import { generatePlainLanguageBlueprint } from '../lib/plainLanguageNarrator';
 import { generatePrivacySafeShareCard } from '../lib/shareCard';
@@ -38,31 +43,44 @@ import {
 
 interface TodayTabProps {
   profile: BirthProfile;
+  allProfiles: BirthProfile[];
+  config: ChartConfig;
   chart: KundliChart;
+  lang: 'en' | 'hi';
   rishi1Packet: Rishi1Packet;
   onOpenTrace: () => void;
   onAskRishi: () => void;
+  onQuickAsk: (prompt: string) => void;
   onCalibrateBirthTime: () => void;
 }
 
 export const TodayTab: React.FC<TodayTabProps> = ({
   profile,
+  allProfiles,
+  config,
   chart,
+  lang,
   rishi1Packet,
   onOpenTrace,
   onAskRishi,
+  onQuickAsk,
   onCalibrateBirthTime,
 }) => {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [toolsOpen, setToolsOpen] = useState(false);
   const [choghadiyaMode, setChoghadiyaMode] = useState<'day' | 'night'>('day');
-  const [ttsLang, setTtsLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
+  const [ttsLang, setTtsLang] = useState<'en-IN' | 'hi-IN'>(lang === 'hi' ? 'hi-IN' : 'en-IN');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [mala, setMala] = useState<number>(() => getMalaCount());
   const [calibrations, setCalibrations] = useState<CalibrationEntry[]>([]);
   const [samudrikaOpen, setSamudrikaOpen] = useState(false);
+  const [matchOpen, setMatchOpen] = useState(false);
   const [samudrikaReport, setSamudrikaReport] = useState<SamudrikaReportPacket | null>(null);
+
+  useEffect(() => {
+    setTtsLang(lang === 'hi' ? 'hi-IN' : 'en-IN');
+  }, [lang]);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -197,19 +215,32 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
   const slots = choghadiyaMode === 'day' ? panchang.dayChoghadiya : panchang.nightChoghadiya;
 
+  const domainQuickAsks = lang === 'hi'
+    ? [
+        { label: 'करियर • नौकरी या व्यापार', prompt: 'मेरी कुंडली के अनुसार नौकरी या व्यापार में क्या बेहतर है?' },
+        { label: 'विवाह और समय', prompt: 'मेरा विवाह कब होगा और जीवनसाथी कैसा होगा?' },
+        { label: 'धन और संपत्ति', prompt: 'मेरी आर्थिक स्थिति और बचत कैसे बढ़ेगी?' },
+        { label: 'परिवार और घर', prompt: 'मेरे घर और माता के साथ संबंध कैसे रहेंगे?' },
+        { label: 'स्वास्थ्य और ऊर्जा', prompt: 'अभी मेरी ऊर्जा और स्वास्थ्य का स्तर कैसा है?' },
+      ]
+    : [
+        { label: 'Career • Job vs Business', prompt: 'Which is suitable for me Job or Business?' },
+        { label: 'Marriage & Timing', prompt: 'When will my marriage happen and how will my partner be?' },
+        { label: 'Wealth & Assets', prompt: 'Should I focus on saving or investing right now?' },
+        { label: 'Family & Home', prompt: 'How is harmony at home and with my mother?' },
+        { label: 'Health & Vitality', prompt: 'How is my energy and stress balance right now?' },
+      ];
+
   return (
-    <div className="space-y-5 pb-6">
-      {/* CARD 1 (HERO): Today's Guidance + Abhijit & Rahu Kaal + Listen */}
-      <section
-        className="rounded-3xl p-5 border space-y-4"
-        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: 'var(--accent-saffron)' }}>
-              Today&apos;s Guidance • {panchang.tithi.name}
+    <div className="space-y-4 pb-6">
+      {/* 1. PERSONALIZED DAILY PANCHANG & TRANSIT HEADER STRIP */}
+      <section className="tv-card space-y-3">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-widest text-[#D4AF37]">
+              {panchang.vara.sanskrit} • {panchang.tithi.name}
             </div>
-            <h2 className="font-serif-editorial text-[22px] font-semibold mt-1">
+            <h2 className="font-serif-editorial text-[20px] font-semibold text-[#F5F2EB] mt-0.5">
               {panchang.personalMuhurta.verdict}
             </h2>
           </div>
@@ -217,56 +248,58 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             type="button"
             onClick={handleWhisperToggle}
             aria-pressed={isSpeaking}
-            className={`tap-target pressable px-3.5 py-2 rounded-2xl text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 ${
+            className={`tap-target pressable px-3 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 shrink-0 ${
               isSpeaking ? 'animate-pulse' : ''
             }`}
-            style={{ backgroundColor: isSpeaking ? 'var(--accent-kumkum)' : 'var(--accent-saffron-fill)' }}
+            style={{
+              backgroundColor: isSpeaking ? 'rgba(245, 158, 11, 0.2)' : 'rgba(212, 175, 55, 0.14)',
+              borderColor: 'rgba(212, 175, 55, 0.35)',
+              color: '#E8DEC8',
+            }}
           >
             {isSpeaking ? (
-              <VolumeX className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
             ) : (
-              <Volume2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <Volume2 className="w-3.5 h-3.5 text-[#D4AF37]" strokeWidth={1.75} aria-hidden="true" />
             )}
-            {isSpeaking ? 'Stop' : 'Listen to Brief'}
+            <span>{isSpeaking ? (lang === 'hi' ? 'रोकें' : 'Stop') : (lang === 'hi' ? 'सुनें' : 'Listen')}</span>
           </button>
         </div>
 
-        <p className="text-sm leading-relaxed line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
+        <p className="text-[13px] leading-relaxed text-[#A9B1C7] line-clamp-2">
           {panchang.personalMuhurta.guidance}
         </p>
 
-        <div>
-          <Rishi1VerificationBadge packet={rishi1Packet} onOpenTrace={onOpenTrace} />
-        </div>
-
-        {/* Abhijit Muhurta & Rahu Kaal Side-by-Side Pills */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,135px),1fr))] gap-[var(--fluid-gap)]">
-          <div
-            className="rounded-2xl p-3 border"
-            style={{ backgroundColor: 'var(--accent-sage-soft)', borderColor: 'var(--accent-sage)' }}
+        {/* Compact Muhurta & Transit Pills */}
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span
+            className="tv-pill border tabular-nums"
+            style={{ backgroundColor: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.28)', color: '#10B981' }}
           >
-            <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-sage)' }}>
-              Abhijit Muhurta
-            </div>
-            <div className="text-xs font-semibold tabular-nums mt-0.5">
-              {panchang.abhijitMuhurta.start} – {panchang.abhijitMuhurta.end}
-            </div>
-          </div>
-          <div
-            className="rounded-2xl p-3 border"
-            style={{ backgroundColor: 'var(--accent-kumkum-soft)', borderColor: 'var(--accent-kumkum)' }}
+            Abhijit {panchang.abhijitMuhurta.start}–{panchang.abhijitMuhurta.end}
+          </span>
+          <span
+            className="tv-pill border tabular-nums"
+            style={{ backgroundColor: 'rgba(245, 158, 11, 0.12)', borderColor: 'rgba(245, 158, 11, 0.28)', color: '#F59E0B' }}
           >
-            <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-kumkum)' }}>
-              Rahu Kaal {panchang.rahuKaal.isActiveNow ? '• NOW' : ''}
-            </div>
-            <div className="text-xs font-semibold tabular-nums mt-0.5" style={{ color: 'var(--accent-kumkum)' }}>
-              {panchang.rahuKaal.start} – {panchang.rahuKaal.end}
-            </div>
-          </div>
+            Rahu {panchang.rahuKaal.start}–{panchang.rahuKaal.end}
+          </span>
+          <button
+            type="button"
+            onClick={handleShareCard}
+            className="tv-pill pressable border tv-parchment-card font-semibold"
+            aria-label="Share 4:5 Card"
+          >
+            <Share2 className="w-3 h-3" aria-hidden="true" />
+            <span>Share Parchment</span>
+          </button>
         </div>
+        {statusMsg && (
+          <p className="text-xs text-[#10B981]">{statusMsg}</p>
+        )}
       </section>
 
-      {/* RISHI-1 DAILY SPOTLIGHT */}
+      {/* 2. HERO RISHI-1 DAILY SPOTLIGHT */}
       <Rishi1DailySpotlight
         profile={profile}
         chart={chart}
@@ -274,78 +307,137 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         onOpenTrace={onOpenTrace}
       />
 
-      {/* CARD 2: Active Life Chapter (MD -> AD Progress Bar + 2-sentence summary) */}
-      <section
-        className="rounded-3xl p-5 border space-y-3"
-        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: 'var(--text-secondary)' }}>
-            Current Life Chapter
+      {/* 3. 2-COLUMN FEATURE ACTION GRID: SAMUDRIKA SCAN & KUNDLI MATCH */}
+      <section className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => setSamudrikaOpen(true)}
+          className="tv-card pressable text-left space-y-2 min-h-[112px] flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="w-9 h-9 rounded-xl flex items-center justify-center"
+              style={{ backgroundColor: 'rgba(212, 175, 55, 0.14)', color: '#D4AF37' }}
+            >
+              <Hand className="w-4 h-4" strokeWidth={1.85} aria-hidden="true" />
+            </span>
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#10B981]">
+              <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+              On-device
+            </span>
           </div>
-          <span className="text-xs font-semibold tabular-nums" style={{ color: 'var(--accent-saffron)' }}>
+          <div>
+            <div className="text-sm font-semibold text-[#F5F2EB]">
+              {lang === 'hi' ? 'सामुद्रिक स्कैन' : 'Samudrika Scan'}
+            </div>
+            <div className="text-[11px] text-[#A9B1C7] mt-0.5 leading-snug">
+              {lang === 'hi' ? 'हस्त व मुख लक्षण • फ़ोटो सुरक्षित नहीं' : 'Palm & Face • Photo discarded'}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMatchOpen(true)}
+          className="tv-card pressable text-left space-y-2 min-h-[112px] flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="w-9 h-9 rounded-xl flex items-center justify-center"
+              style={{ backgroundColor: 'rgba(212, 175, 55, 0.14)', color: '#D4AF37' }}
+            >
+              <Heart className="w-4 h-4" strokeWidth={1.85} aria-hidden="true" />
+            </span>
+            <span className="text-[10px] font-semibold text-[#D4AF37]">
+              36-Pt • 4-Ref
+            </span>
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-[#F5F2EB]">
+              {lang === 'hi' ? 'कुंडली मिलान' : 'Kundli Match'}
+            </div>
+            <div className="text-[11px] text-[#A9B1C7] mt-0.5 leading-snug">
+              {lang === 'hi' ? 'त्रि-मांगलिक व गुण मिलान' : 'Tri-Reference Manglik & Gun-Milan'}
+            </div>
+          </div>
+        </button>
+      </section>
+
+      {samudrikaReport && (
+        <SamudrikaReportCard profileName={profile.name} report={samudrikaReport} />
+      )}
+
+      {/* 4. DOMAIN QUICK-ASK STRIP */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[11px] font-bold uppercase tracking-widest text-[#A9B1C7]">
+            {lang === 'hi' ? 'ऋषि-1 से तुरंत पूछें' : 'Quick-Ask Rishi-1'}
+          </span>
+          <button
+            type="button"
+            onClick={onAskRishi}
+            className="text-[11px] font-semibold text-[#D4AF37] pressable"
+          >
+            {lang === 'hi' ? 'चैट खोलें →' : 'Open Mentor →'}
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2 pb-1 no-print">
+          {domainQuickAsks.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => onQuickAsk(item.prompt)}
+              className="tv-pill pressable border text-xs font-medium"
+              style={{
+                backgroundColor: 'rgba(21, 26, 44, 0.85)',
+                borderColor: 'rgba(212, 175, 55, 0.22)',
+                color: '#E8DEC8',
+              }}
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" aria-hidden="true" />
+              <span className="tv-pill-text">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* ACTIVE LIFE CHAPTER */}
+      <section className="tv-card space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[11px] font-bold uppercase tracking-widest text-[#A9B1C7]">
+            {lang === 'hi' ? 'वर्तमान जीवन अध्याय' : 'Current Life Chapter'}
+          </div>
+          <span className="text-xs font-semibold tabular-nums text-[#D4AF37]">
             {adProgressPct}% • Ends {ad.endDate}
           </span>
         </div>
 
-        <h3 className="font-serif-editorial text-[21px] font-semibold">
+        <h3 className="font-serif-editorial text-[20px] font-semibold text-[#F5F2EB]">
           {blueprint.currentChapter.title}
         </h3>
 
-        <div className="h-2 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--border-card)' }}>
+        <div className="h-2 w-full rounded-full overflow-hidden bg-white/10">
           <div
             className="h-full rounded-full transition-all duration-300"
-            style={{ width: `${adProgressPct}%`, backgroundColor: 'var(--accent-saffron-fill)' }}
+            style={{ width: `${adProgressPct}%`, backgroundColor: '#D4AF37' }}
           />
         </div>
 
-        <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+        <p className="text-sm leading-relaxed text-[#A9B1C7]">
           {blueprint.currentChapter.focusText} {blueprint.currentChapter.smoothOrChallenging}
         </p>
-      </section>
 
-      {/* CARD 3: Quick Actions Dock (3 Clean Actions) */}
-      <section
-        className="rounded-3xl p-5 border space-y-3"
-        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-card)' }}
-      >
-        <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: 'var(--text-secondary)' }}>
-          Quick Actions
-        </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,100px),1fr))] gap-2">
-          <button
-            type="button"
-            onClick={onAskRishi}
-            className="tap-target pressable rounded-2xl p-3 border flex flex-col items-center justify-center gap-1.5 text-center"
-            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-          >
-            <MessageSquare className="w-4 h-4" style={{ color: 'var(--accent-saffron)' }} aria-hidden="true" />
-            <span className="text-[11px] font-semibold leading-tight">Ask Rishi-1</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <Rishi1VerificationBadge packet={rishi1Packet} onOpenTrace={onOpenTrace} />
           <button
             type="button"
             onClick={onCalibrateBirthTime}
-            className="tap-target pressable rounded-2xl p-3 border flex flex-col items-center justify-center gap-1.5 text-center"
-            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
+            className="pressable text-xs font-semibold text-[#E8DEC8] flex items-center gap-1"
           >
-            <Clock className="w-4 h-4" style={{ color: 'var(--accent-saffron)' }} aria-hidden="true" />
-            <span className="text-[11px] font-semibold leading-tight">Calibrate Birth Time</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleShareCard}
-            className="tap-target pressable rounded-2xl p-3 border flex flex-col items-center justify-center gap-1.5 text-center"
-            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-card)' }}
-          >
-            <Share2 className="w-4 h-4" style={{ color: 'var(--accent-saffron)' }} aria-hidden="true" />
-            <span className="text-[11px] font-semibold leading-tight">Share 4:5 Card</span>
+            <Clock className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
+            <span>{lang === 'hi' ? 'समय सुधार (BTR)' : 'Calibrate Birth Time'}</span>
           </button>
         </div>
-        {statusMsg && (
-          <p className="text-xs text-center" style={{ color: 'var(--accent-sage)' }}>
-            {statusMsg}
-          </p>
-        )}
       </section>
 
       {/* COLLAPSIBLE ACCORDION: More Daily Tools */}
@@ -578,6 +670,26 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           setSamudrikaOpen(false);
         }}
       />
+
+      <SpringBottomSheet
+        open={matchOpen}
+        onClose={() => setMatchOpen(false)}
+        ariaLabel={lang === 'hi' ? 'कुंडली मिलान और त्रि-मांगलिक' : 'Kundli Match & Tri-Reference Manglik'}
+      >
+        <div className="space-y-3 pb-2">
+          <div>
+            <h3 className="font-serif-editorial text-lg font-semibold text-[#F5F2EB]">
+              {lang === 'hi' ? 'कुंडली मिलान और त्रि-मांगलिक' : 'Kundli Match & Tri-Reference Manglik'}
+            </h3>
+            <p className="text-xs text-[#A9B1C7]">
+              {lang === 'hi'
+                ? 'अष्टकूट (36 गुण) + लग्न, चंद्र, शुक्र एवं भाव चलित जांच'
+                : '36-Point Ashta Koota + Lagna, Chandra, Shukra & Bhava Chalit'}
+            </p>
+          </div>
+          <MatchTab activeProfile={profile} profiles={allProfiles} config={config} />
+        </div>
+      </SpringBottomSheet>
     </div>
   );
 };

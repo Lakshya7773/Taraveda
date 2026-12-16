@@ -12,6 +12,8 @@ from .advanced_engine import (
 from .upaya_and_varsha import compute_tajika_varshaphala, generate_safe_upayas
 from .shastric_canon import build_shastric_canon
 from .canon_predicates import evaluate_compiled_canon
+from .domain_fingerprints import build_domain_fingerprint
+from .timeline_window_solver import compute_breakthrough_windows
 
 RULES_PATH = Path(__file__).parent / "playbook_rules.json"
 with RULES_PATH.open("r", encoding="utf-8") as f:
@@ -364,6 +366,8 @@ def evaluate_rishi1_playbook(
     active_dashas: Dict[str, Any],
     transits: Dict[str, Any],
     lang: str = "en",
+    domain: Optional[str] = None,
+    user_context: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Deterministically evaluates 42+ classical Jyotish rules & 4-Point Convergence."""
     is_hi = lang == "hi"
@@ -490,7 +494,22 @@ def evaluate_rishi1_playbook(
     varshaphala = compute_tajika_varshaphala(chart_data, birth_year=birth_year, lang=lang)
     active_dasha_planet = vim_ad or vim_md or l10
     safe_upaya = generate_safe_upayas(chart_data, active_planet=active_dasha_planet, lang=lang)
-    shastric_canon = build_shastric_canon(chart_data, transits=transits, domain="career")
+    target_domain = (
+        domain
+        if domain in ("career", "marriage", "family_mother", "wealth", "education", "health", "social", "general_live_transit")
+        else "general_live_transit"
+    )
+    shastric_canon = build_shastric_canon(chart_data, transits=transits, domain=target_domain if target_domain in ("career", "marriage", "wealth", "health") else "career")
+    domain_fp = build_domain_fingerprint(
+        target_domain,
+        chart_data,
+        active_dashas,
+        transits,
+        varshaphala=varshaphala,
+        user_context=user_context,
+        lang=lang,
+    )
+    breakthrough_windows = compute_breakthrough_windows(chart_data, active_dashas, lang=lang, domain=target_domain)
     canon_matches = evaluate_compiled_canon(chart_data, active_dashas, transits=transits, lang=lang, limit=5)
 
     for idx, cm in enumerate(canon_matches, start=len(trace_steps) + 1):
@@ -516,6 +535,8 @@ def evaluate_rishi1_playbook(
         "varshaphala_summary": varshaphala,
         "safe_upaya": safe_upaya,
         "shastric_canon": shastric_canon,
+        "domain_fingerprint": domain_fp,
+        "breakthrough_windows": breakthrough_windows,
         "advanced_telemetry": {
             "tri_lagna_agreement": tri_lagna["label"],
             "critical_degrees": chalit_and_deg["critical_degrees"],

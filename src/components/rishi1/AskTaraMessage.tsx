@@ -12,6 +12,7 @@ interface AskTaraMessageProps {
   verified?: boolean;
   verification?: ConvergenceBreakdown;
   safeUpaya?: SafeUpayaPacket;
+  suggestedWhatIf?: string;
   packet: Rishi1Packet;
   lang: RishiLanguage;
   isSpeaking: boolean;
@@ -19,6 +20,7 @@ interface AskTaraMessageProps {
   onToggleSpeak: () => void;
   onToggleVerify: () => void;
   onOpenTrace: () => void;
+  onAskCounterfactual?: (q: string) => void;
 }
 
 function renderCleanConversationalText(text: string): React.ReactNode {
@@ -53,6 +55,7 @@ export const AskTaraMessage: React.FC<AskTaraMessageProps> = ({
   verified,
   verification,
   safeUpaya,
+  suggestedWhatIf,
   packet,
   lang,
   isSpeaking,
@@ -60,6 +63,7 @@ export const AskTaraMessage: React.FC<AskTaraMessageProps> = ({
   onToggleSpeak,
   onToggleVerify,
   onOpenTrace,
+  onAskCounterfactual,
 }) => {
   const proofPillLabel =
     lang === 'hi'
@@ -173,6 +177,23 @@ export const AskTaraMessage: React.FC<AskTaraMessageProps> = ({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {suggestedWhatIf && onAskCounterfactual && (
+        <div className="mt-2.5">
+          <button
+            type="button"
+            onClick={() => onAskCounterfactual(suggestedWhatIf)}
+            className="tap-target pressable tv-pill text-[11px] font-semibold border text-left"
+            style={{
+              backgroundColor: 'rgba(212, 175, 55, 0.12)',
+              borderColor: 'rgba(212, 175, 55, 0.35)',
+              color: '#FDE68A',
+            }}
+          >
+            <span className="tv-pill-text">{suggestedWhatIf}</span>
+          </button>
         </div>
       )}
 

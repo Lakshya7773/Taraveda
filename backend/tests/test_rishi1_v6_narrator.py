@@ -24,7 +24,7 @@ class TestRishi1V6Narrator(unittest.TestCase):
         self.assertNotIn("°", text_en)
         for term in BANNED_JARGON_TERMS:
             self.assertNotIn(term.lower(), text_en.lower())
-        self.assertIn("One Practical Next Step", text_en)
+        self.assertTrue("One Practical Next Step" in text_en or "One Personal Remedy" in text_en)
         # Full technical telemetry remains intact inside rishi1_packet
         self.assertIn("advanced_telemetry", pkt_en)
         self.assertGreaterEqual(len(pkt_en["trace_steps"]), 6)
@@ -33,7 +33,7 @@ class TestRishi1V6Narrator(unittest.TestCase):
         res_hi = synthesize_conversational_reply("मेरा करियर कब अच्छा होगा?", pkt_hi, lang="hi")
         text_hi = res_hi["narrative_text"]
         self.assertNotIn("°", text_hi)
-        self.assertIn("अगला व्यावहारिक कदम", text_hi)
+        self.assertTrue("अगला व्यावहारिक कदम" in text_hi or "व्यक्तिगत उपाय" in text_hi)
 
     def test_sanitizer_strips_degrees_and_ratios(self) -> None:
         dirty = "Mars is at 14°22'35\" with 1.32 Rupas and 31 bindus (BPHS Ch. 41) in Vargottama Dusthana."

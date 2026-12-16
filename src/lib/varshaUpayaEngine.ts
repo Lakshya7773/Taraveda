@@ -260,8 +260,28 @@ export function generateSafeUpayas(
         : `Gemstone amplification blocked for ${activePlanet} (Dusthana 6/8/12 or Maraka lord for this Lagna).`
       : 'Classical Upaya • Zero Commercial Upsells',
     behavioralUpaya: isHi
-      ? `${activePlanet} के संतुलन हेतु प्रातः शांत योजना बनाएं और अनावश्यक विवाद टालें।`
-      : `Anchor ${activePlanet} with a 15-minute structured morning routine and avoid reactive decisions.`,
+      ? ({
+          Sun: 'सूर्योदय के समय 10 मिनट धूप लें और आज का सबसे प्रमुख नेतृत्व कार्य पहले पूरा करें।',
+          Moon: 'शाम को स्क्रीन बंद कर शांत जलपान व 10 मिनट धीमा श्वास अभ्यास करें।',
+          Mars: 'ऊर्जा को सही दिशा देने के लिए तेज चाल से टहलें और गुस्से में तुरंत उत्तर देने से बचें।',
+          Mercury: 'महत्वपूर्ण बातचीत या निर्णय से पहले अपने तीन मुख्य बिंदु कागज़ पर लिख लें।',
+          Jupiter: 'किसी अनुभवी व्यक्ति या पुस्तक से 20 मिनट सीखें और अनावश्यक वादे न करें।',
+          Venus: 'अपने कार्यस्थल को स्वच्छ व्यवस्थित रखें और रिश्तों में शांत, स्पष्ट संवाद चुनें।',
+          Saturn: 'आज एक लंबित जिम्मेदारी को बिना टालमटोल छोटे चरणों में पूरा करें।',
+          Rahu: 'अफवाहों या शॉर्टकट से दूर रहकर तथ्यों की जांच करने के बाद ही कदम बढ़ाएं।',
+          Ketu: 'दोपहर में 15 मिनट मौन रहकर अनावश्यक डिजिटल शोर से दूरी बनाएं।',
+        }[activePlanet] ?? `${activePlanet} के संतुलन हेतु प्रातः शांत योजना बनाएं।`)
+      : ({
+          Sun: 'Step into natural morning light and finish your single highest-accountability task before noon.',
+          Moon: 'Protect an unhurried evening wind-down away from screens to keep emotional focus steady.',
+          Mars: 'Channel excess drive into brisk physical movement before tackling sensitive negotiations.',
+          Mercury: 'Write down your three key facts before important calls so communication stays crisp.',
+          Jupiter: 'Invest 20 minutes in structured learning or mentorship before committing to new promises.',
+          Venus: 'Clear clutter from your desk and prioritize calm, appreciative dialogue in close ties.',
+          Saturn: 'Pick one overdue obligation today and finish it methodically without shortcuts.',
+          Rahu: 'Double-check assumptions against hard numbers before acting on fast-moving opportunities.',
+          Ketu: 'Take 15 quiet, distraction-free minutes midday to simplify your priorities.',
+        }[activePlanet] ?? 'Keep today\'s focus steady and deliberate before committing to major changes.'),
     mantraUpaya: isHi
       ? `${mHi} (${count}) — ${horaWindow.windowLabel} (${horaWindow.horaLord} होरा)`
       : `${mEn} (${count}) — ${horaWindow.windowLabel} (${horaWindow.horaLord} Hora)`,

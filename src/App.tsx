@@ -3,12 +3,9 @@ import {
   Calendar,
   Compass,
   MessageSquare,
-  Moon,
-  Plus,
   ShieldCheck,
   Sun,
   Trash2,
-  UserCheck,
 } from 'lucide-react';
 import type { BirthProfile, ChartConfig } from './lib/jyotishTypes';
 import { computeKundliChart } from './lib/jyotishEngine';
@@ -17,15 +14,14 @@ import {
   getActiveProfileId,
   getChartConfigPref,
   getChartStylePref,
-  getThemePref,
   loadProfiles,
   saveProfile,
   setActiveProfileId,
   setChartConfigPref,
   setChartStylePref,
-  setThemePref,
 } from './lib/storage';
 import { IntakeFlow } from './components/IntakeFlow';
+import { TopHeader } from './components/layout/TopHeader';
 import { TodayTab } from './components/TodayTab';
 import { KundliTab, type KundliSubTab } from './components/KundliTab';
 import { RishiTab } from './components/RishiTab';
@@ -44,7 +40,7 @@ export const App: React.FC = () => {
   const [activeId, setActiveId] = useState<string | null>(() => getActiveProfileId());
   const [showIntake, setShowIntake] = useState(false);
   const [activeTab, setActiveTab] = useState<MainTab>('today');
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => getThemePref());
+  const [appLang, setAppLang] = useState<'en' | 'hi'>('en');
   const [chartStyle, setChartStyle] = useState<'north' | 'south'>(() => getChartStylePref());
   const [config, setConfig] = useState<ChartConfig>(() => getChartConfigPref());
   const [rishiPrefill, setRishiPrefill] = useState<string | null>(null);
@@ -67,11 +63,8 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') root.classList.add('dark');
-    else root.classList.remove('dark');
-    setThemePref(theme);
-  }, [theme]);
+    document.documentElement.classList.add('dark');
+  }, []);
 
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeId) ?? profiles[0] ?? null,
@@ -143,118 +136,34 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-[100dvh] flex flex-col">
-      {/* Top Translucent App Bar */}
-      <header
-        className="sticky top-0 pt-[calc(var(--safe-top)+0.75rem)] px-[var(--fluid-pad-x)] pb-2.5 border-b shrink-0 no-print chrome-translucent z-20"
-        style={{ borderColor: 'var(--border-card)' }}
-      >
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-              style={{ backgroundColor: 'var(--accent-saffron-soft)', color: 'var(--accent-saffron)' }}
-            >
-              <BrandMark size={20} />
-            </div>
-            <div className="min-w-0">
-              <div className="font-serif-editorial text-lg font-semibold leading-none truncate">
-                TaraVeda
-              </div>
-              <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                {activeProfile.name} • {chart.lagna.rashiName.split(' ')[0]} Lagna
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setPurgeReceipt(null);
-                setVaultDrawerOpen(true);
-              }}
-              className="tap-target pressable px-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1"
-              style={{
-                borderColor: 'var(--border-card)',
-                backgroundColor: 'var(--accent-sage-soft)',
-                color: 'var(--accent-sage)',
-              }}
-              aria-label="Open Sovereign Privacy Vault"
-            >
-              <ShieldCheck className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              <span className="hidden sm:inline">Vault</span>
-            </button>
-            {profiles.length < 4 && (
-              <button
-                type="button"
-                onClick={() => setShowIntake(true)}
-                className="tap-target pressable px-3 rounded-xl border text-xs font-semibold flex items-center gap-1"
-                style={{ borderColor: 'var(--border-card)', color: 'var(--text-primary)' }}
-                aria-label="Add family chart"
-              >
-                <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                <span className="hidden sm:inline">Add</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-              className="tap-target pressable rounded-xl border flex items-center justify-center"
-              style={{ borderColor: 'var(--border-card)', color: 'var(--text-primary)' }}
-              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-            >
-              {theme === 'light' ? (
-                <Moon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              ) : (
-                <Sun className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Household Profile Switcher (up to 4) */}
-        {profiles.length > 0 && (
-          <div className="max-w-2xl mx-auto flex items-center gap-1.5 overflow-x-auto mt-2 pb-0.5">
-            {profiles.map((p) => {
-              const isAct = p.id === activeProfile.id;
-              return (
-                <div
-                  key={p.id}
-                  className="flex items-center rounded-full border shrink-0 overflow-hidden"
-                  style={{
-                    backgroundColor: isAct ? 'var(--accent-saffron-soft)' : 'var(--bg-card)',
-                    borderColor: isAct ? 'var(--accent-saffron)' : 'var(--border-card)',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveId(p.id);
-                      setActiveProfileId(p.id);
-                    }}
-                    aria-pressed={isAct}
-                    className="pressable px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 min-h-[44px]"
-                    style={{ color: isAct ? 'var(--accent-saffron)' : 'var(--text-primary)' }}
-                  >
-                    <UserCheck className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    {p.name}
-                  </button>
-                  {profiles.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteProfile(p.id)}
-                      className="pressable pr-3 pl-2 py-1.5 text-xs opacity-60 hover:opacity-100 min-h-[44px] min-w-[44px] flex items-center justify-center"
-                      aria-label={`Remove ${p.name}`}
-                    >
-                      <Trash2 className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </header>
+      {/* Unified Sleek 56px + Safe-Area Top Header */}
+      <TopHeader
+        profiles={profiles}
+        activeProfile={activeProfile}
+        lagnaLabel={chart.lagna.rashiName.split(' ')[0]}
+        lang={appLang}
+        onToggleLang={() => {
+          setAppLang((l) => {
+            const next = l === 'en' ? 'hi' : 'en';
+            setTraceLang(next);
+            return next;
+          });
+        }}
+        onSelectProfile={(id) => {
+          setActiveId(id);
+          setActiveProfileId(id);
+        }}
+        onAddProfile={() => setShowIntake(true)}
+        onDeleteProfile={handleDeleteProfile}
+        onOpenBtr={() => {
+          setKundliInitialSubTab('btr');
+          setActiveTab('kundli');
+        }}
+        onOpenVault={() => {
+          setPurgeReceipt(null);
+          setVaultDrawerOpen(true);
+        }}
+      />
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 px-[var(--fluid-pad-x)] pt-3 pb-[calc(var(--safe-bottom)+5.5rem)]">
@@ -262,10 +171,17 @@ export const App: React.FC = () => {
           {activeTab === 'today' && (
             <TodayTab
               profile={activeProfile}
+              allProfiles={profiles}
+              config={config}
               chart={chart}
+              lang={appLang}
               rishi1Packet={rishi1Packet!}
-              onOpenTrace={() => openRishiTrace('en')}
+              onOpenTrace={() => openRishiTrace(appLang)}
               onAskRishi={() => setActiveTab('rishi')}
+              onQuickAsk={(prompt) => {
+                setRishiPrefill(prompt);
+                setActiveTab('rishi');
+              }}
               onCalibrateBirthTime={() => {
                 setKundliInitialSubTab('btr');
                 setActiveTab('kundli');
@@ -309,6 +225,7 @@ export const App: React.FC = () => {
               profiles={profiles}
               config={config}
               chart={chart}
+              appLang={appLang}
               onOpenTrace={(l) => openRishiTrace(l)}
               prefillQuery={rishiPrefill}
               onConsumePrefill={() => setRishiPrefill(null)}

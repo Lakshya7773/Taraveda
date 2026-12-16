@@ -9,7 +9,7 @@ from .rishi1.narrative import LIVE_REASONING_STAGES, build_grounded_narrative
 from .rishi1.upaya_and_varsha import apply_desha_kala_patra_filter, record_resonance_trace
 from .rishi1.gun_milan_manglik import evaluate_mangal_dosha
 from .rishi1.samudrika_engine import evaluate_samudrika_shastra
-from .rishi1.narrator import synthesize_samudrika_narrative
+from .rishi1.narrator import detect_query_domain, synthesize_samudrika_narrative
 
 app = FastAPI(title="TaraVeda Rishi-1 API", version="3.0.0")
 
@@ -19,6 +19,8 @@ class ChartRequest(BaseModel):
     active_dashas: Dict[str, Any] = Field(default_factory=dict)
     transits: Dict[str, Any] = Field(default_factory=dict)
     lang: Literal["en", "hi"] = "en"
+    profile_id: str = "default"
+    name: str = ""
     age_years: int = 28
     marital_status: str = "unmarried"
     occupation_type: str = "salaried"
@@ -86,16 +88,30 @@ def api_timeline(req: ChartRequest) -> Dict[str, Any]:
 
 @app.post("/api/ask-tara")
 def api_ask_tara(req: AskTaraRequest) -> Dict[str, Any]:
-    packet = evaluate_rishi1_playbook(req.chart_data, req.active_dashas, req.transits, req.lang)
     ctx = {
+        "profile_id": req.profile_id,
+        "name": req.name,
         "age_years": req.age_years,
         "marital_status": req.marital_status,
         "occupation_type": req.occupation_type,
         "focus_domain": req.focus_domain,
+        "chart_data": req.chart_data,
+        "active_dashas": req.active_dashas,
     }
+    routed_domain = detect_query_domain(req.question)
+    if routed_domain == "general" and req.focus_domain in ("career", "marriage", "wealth", "education", "health", "social"):
+        routed_domain = req.focus_domain
+    packet = evaluate_rishi1_playbook(
+        req.chart_data,
+        req.active_dashas,
+        req.transits,
+        req.lang,
+        domain=routed_domain,
+        user_context=ctx,
+    )
     synthesis = build_grounded_narrative(req.question, packet, req.lang, user_context=ctx)
     dkp = apply_desha_kala_patra_filter(
-        7 if "marriage" in req.question.lower() or "partner" in req.question.lower() else 10,
+        7 if routed_domain == "marriage" else 10,
         ctx,
         req.lang,
     )
@@ -149,8 +165,26 @@ def api_samudrika(req: SamudrikaRequest) -> Dict[str, Any]:
 
 @app.post("/api/ask-tara/stream")
 def api_ask_tara_stream(req: AskTaraRequest) -> StreamingResponse:
-    packet = evaluate_rishi1_playbook(req.chart_data, req.active_dashas, req.transits, req.lang)
-    synthesis = build_grounded_narrative(req.question, packet, req.lang)
+    ctx = {
+        "profile_id": req.profile_id,
+        "name": req.name,
+        "age_years": req.age_years,
+        "marital_status": req.marital_status,
+        "occupation_type": req.occupation_type,
+        "focus_domain": req.focus_domain,
+        "chart_data": req.chart_data,
+        "active_dashas": req.active_dashas,
+    }
+    routed_domain = detect_query_domain(req.question)
+    packet = evaluate_rishi1_playbook(
+        req.chart_data,
+        req.active_dashas,
+        req.transits,
+        req.lang,
+        domain=routed_domain,
+        user_context=ctx,
+    )
+    synthesis = build_grounded_narrative(req.question, packet, req.lang, user_context=ctx)
 
     def event_gen():
         for idx, stage in enumerate(LIVE_REASONING_STAGES, start=1):

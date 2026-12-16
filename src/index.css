@@ -50,22 +50,26 @@
   font-display: swap;
 }
 
-:root {
-  --bg-canvas: #FAF8F5;
-  --bg-card: #FFFFFF;
-  --bg-subtle: #F3EFE8;
-  --border-card: #EAE4DC;
-  --text-primary: #1C1917;
-  --text-secondary: #57534E;
-  --accent-saffron: #B45309; /* >= 4.5:1 on #FAF8F5 & #FFFFFF */
-  --accent-saffron-fill: #D97706;
-  --accent-saffron-soft: rgba(217, 119, 6, 0.12);
-  --accent-kumkum: #C2410C;
-  --accent-kumkum-soft: rgba(194, 65, 12, 0.12);
-  --accent-sage: #15803D;
-  --accent-sage-soft: rgba(21, 128, 61, 0.12);
-  --chrome-bg: rgba(250, 248, 245, 0.78);
-  --chrome-highlight: rgba(255, 255, 255, 0.75);
+:root,
+.dark {
+  --bg-canvas: #0E111D;
+  --bg-starlight: #14192B;
+  --bg-card: rgba(21, 26, 44, 0.88);
+  --bg-subtle: rgba(28, 35, 58, 0.72);
+  --border-card: rgba(212, 175, 55, 0.16);
+  --text-primary: #F5F2EB;
+  --text-secondary: #A9B1C7;
+  --accent-gold: #D4AF37;
+  --accent-sand: #E8DEC8;
+  --accent-saffron: #D4AF37;
+  --accent-saffron-fill: #D4AF37;
+  --accent-saffron-soft: rgba(212, 175, 55, 0.14);
+  --accent-kumkum: #F59E0B;
+  --accent-kumkum-soft: rgba(245, 158, 11, 0.14);
+  --accent-sage: #10B981;
+  --accent-sage-soft: rgba(16, 185, 129, 0.14);
+  --chrome-bg: rgba(14, 17, 29, 0.86);
+  --chrome-highlight: rgba(212, 175, 55, 0.12);
 
   --safe-area-inset-top: 0px;
   --safe-area-inset-bottom: 0px;
@@ -83,24 +87,6 @@
   --safe-bottom: env(safe-area-inset-bottom, var(--safe-area-inset-bottom, 0px));
 }
 
-.dark {
-  --bg-canvas: #0B0F19;
-  --bg-card: #131A2A;
-  --bg-subtle: #1A2235;
-  --border-card: #1E293B;
-  --text-primary: #F8FAFC;
-  --text-secondary: #94A3B8;
-  --accent-saffron: #F59E0B;
-  --accent-saffron-fill: #D97706;
-  --accent-saffron-soft: rgba(245, 158, 11, 0.16);
-  --accent-kumkum: #FB923C;
-  --accent-kumkum-soft: rgba(234, 88, 12, 0.18);
-  --accent-sage: #4ADE80;
-  --accent-sage-soft: rgba(34, 197, 94, 0.16);
-  --chrome-bg: rgba(11, 15, 25, 0.80);
-  --chrome-highlight: rgba(255, 255, 255, 0.08);
-}
-
 html,
 body,
 #root {
@@ -110,11 +96,21 @@ body,
   margin: 0;
   padding: 0;
   background-color: var(--bg-canvas);
+  background-image: radial-gradient(circle at 50% 0%, var(--bg-starlight) 0%, var(--bg-canvas) 62%);
+  background-attachment: fixed;
   color: var(--text-primary);
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
+}
+
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
 
 /* Adaptive Pill, Card & Fluid Grid Utilities */
@@ -139,6 +135,16 @@ body,
   border-radius: 1.5rem;
   min-width: 0;
   padding: var(--fluid-card-pad);
+  background-color: var(--bg-card);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-card);
+}
+
+.tv-parchment-card {
+  background-color: #F7F3EA;
+  color: #1A1612;
+  border: 1px solid rgba(180, 140, 60, 0.3);
 }
 
 .tv-grid-auto {
@@ -165,9 +171,12 @@ body,
   min-height: 44px;
 }
 
-/* Instant pointer-down tactile feedback (apple-design §1) */
+/* Instant pointer-down tactile feedback (apple-design §1 + mobile-native §5) */
 .pressable {
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
   transition: transform 100ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 150ms ease,
     border-color 150ms ease,
@@ -176,6 +185,12 @@ body,
 
 .pressable:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pressable:hover:not(:disabled) {
+    border-color: rgba(212, 175, 55, 0.36);
+  }
 }
 
 /* Translucent floating chrome with specular highlight (apple-design §12) */

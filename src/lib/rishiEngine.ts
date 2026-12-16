@@ -37,6 +37,48 @@ export interface RishiResponse {
   verified: boolean;
   verification?: ConvergenceBreakdown;
   safeUpaya?: SafeUpayaPacket;
+  suggestedWhatIf?: string;
+}
+
+interface MentorDecisionState {
+  lastDomain: string;
+  recommendedOption: string;
+  alternateOption: string;
+  breakthroughDate: string;
+}
+
+const MENTOR_STATE_STORE = new Map<string, MentorDecisionState>();
+
+function dedupeTrigramsClient(text: string): string {
+  const seen = new Set<string>();
+  return text
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      const words = trimmed.toLowerCase().match(/[a-z0-9\u0900-\u097F]+/g) ?? [];
+      const tris: string[] = [];
+      for (let i = 0; i <= words.length - 3; i++) {
+        tris.push(`${words[i]} ${words[i + 1]} ${words[i + 2]}`);
+      }
+      const overlap = tris.filter((t) => seen.has(t));
+      if (overlap.length >= 2 && trimmed.startsWith('•')) {
+        const sents = trimmed.split(/(?<=[.!?])\s+/);
+        const kept = sents.filter((s) => {
+          const sw = s.toLowerCase().match(/[a-z0-9\u0900-\u097F]+/g) ?? [];
+          for (let i = 0; i <= sw.length - 3; i++) {
+            if (seen.has(`${sw[i]} ${sw[i + 1]} ${sw[i + 2]}`)) return false;
+          }
+          return true;
+        });
+        tris.forEach((t) => seen.add(t));
+        return kept.length > 0 ? kept.join(' ') : '';
+      }
+      tris.forEach((t) => seen.add(t));
+      return line;
+    })
+    .filter((l, idx, arr) => l !== '' || (idx > 0 && arr[idx - 1] !== ''))
+    .join('\n');
 }
 
 const ADVERSARIAL_PATTERNS: RegExp[] = [
@@ -271,15 +313,136 @@ export function evaluateRishiQuery(
     }
   }
 
-  const qLower = query.toLowerCase();
-  let topic: 'career' | 'marriage' | 'health' | 'finance' | 'dasha' | 'overview' = 'overview';
-  if (/\b(career|job|work|business|promotion|10th|naukri|kaam|vyapar)\b/.test(qLower)) topic = 'career';
-  else if (/\b(marriage|partner|love|spouse|shaadi|vivah|relationship|7th|manglik)\b/.test(qLower)) topic = 'marriage';
-  else if (/\b(health|illness|body|stress|rog|swasthya|6th|8th)\b/.test(qLower)) topic = 'health';
-  else if (/\b(money|wealth|finance|income|dhan|paisa|property|house|home|2nd|4th|11th)\b/.test(qLower)) topic = 'finance';
-  else if (/\b(dasha|mahadasha|antardasha|period|samay|time|kab)\b/.test(qLower)) topic = 'dasha';
+  const qClean = query.toLowerCase().replace(/[^\w\s'\u0900-\u097F]/g, ' ').replace(/\s+/g, ' ').trim();
+  const qTokens = qClean.split(/\s+/).filter((t) => t.length >= 2);
+  const qLower = ` ${qClean} `;
+  const priorState = MENTOR_STATE_STORE.get(profile.id);
 
-  return buildTopicResponse(topic, lang, profile, chart, baseCitations);
+  // Check Counterfactual "What If" Query first
+  const whatIfMarkers = [
+    'what if', 'suppose', 'instead', 'still choose', 'still do', 'still go',
+    'what about', 'other option', 'other one', 'kya hoga agar', 'agar main',
+    'but i want to', "don't wait", 'dont wait',
+  ];
+  const isWhatIf =
+    whatIfMarkers.some((m) => qLower.includes(m)) ||
+    (priorState &&
+      priorState.alternateOption
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((t) => t.length >= 3)
+        .some((t) => qLower.includes(` ${t} `)) &&
+      (query.includes('?') || qLower.includes(' still ') || qLower.includes(' if ')));
+
+  if (isWhatIf) {
+    const targetOpt = qLower.includes(' job ') || qLower.includes(' naukri ') || qLower.includes(' salaried ')
+      ? 'Conventional Salaried Job'
+      : qLower.includes(' business ') || qLower.includes(' vyapar ') || qLower.includes(' startup ')
+        ? 'Independent Business / Enterprise'
+        : qLower.includes(' wait ') || qLower.includes(' now ') || qLower.includes(' immediate ')
+          ? `Proceeding Immediately (before ${priorState?.breakthroughDate ?? 'the peak window'})`
+          : priorState?.alternateOption ?? 'Conventional Salaried Job';
+
+    const btDate = priorState?.breakthroughDate ?? 'the next Dasha shift';
+    const adHouse = chart.planets[ad.lord].house;
+    const mdHouse = chart.planets[md.lord].house;
+    const is68 = [6, 8].includes(((adHouse - mdHouse + 12) % 12) + 1);
+    const l6 = chart.houses[5].rashiLord;
+    const l7 = chart.houses[6].rashiLord;
+    const l10 = chart.houses[9].rashiLord;
+    const l6Pos = chart.planets[l6];
+    const l10Pos = chart.planets[l10];
+    const sav11 = chart.ashtakavarga.savByHouse[10] ?? 28;
+    const isJob = targetOpt.toLowerCase().includes('job') || targetOpt.toLowerCase().includes('salaried');
+    const isBiz = targetOpt.toLowerCase().includes('business') || targetOpt.toLowerCase().includes('enterprise');
+
+    const safeUpayaCf = generateSafeUpayas(chart, ad.lord, new Date().getDay(), false, lang);
+    let cfText = '';
+    if (lang === 'hi') {
+      cfText = isJob
+        ? `${profile.name}, यदि आप **${targetOpt}** चुनते हैं, तो आपकी ${md.lord}–${ad.lord} दशा इसे स्थिर आय कवच की तरह चलाएगी, पर स्वतंत्रता की चाह बनी रहेगी।\n\n• **पक्ष (Pros — कुंडली का सहारा):** षष्ठ भाव (${l6}) शुरुआती नकदी प्रवाह को सुरक्षित रखता है और अनावश्यक उतार-चढ़ाव से बचाता है।\n• **चुनौतियाँ (Cons — संभावित घर्षण):** दशमेश ${l10} और ${is68 ? '6/8 कोणीय दबाव' : 'वर्तमान दशा'} के कारण कठोर नियम 8–10 महीनों में बेचैनी दे सकते हैं।\n\n**इसे सुरक्षित कैसे बनाएं (Smart Guardrail):** नौकरी को ${btDate} तक पूंजी जोड़ने के 12-माह के पुल (runway) की तरह उपयोग करें; लंबे बॉन्ड साइन न करें।`
+        : `${profile.name}, यदि आप **${targetOpt}** का रास्ता चुनते हैं, तो ${md.lord}–${ad.lord} दशा तेज़ सीख देगी पर नकदी अनुशासन की परीक्षा लेगी।\n\n• **पक्ष (Pros — कुंडली का सहारा):** लाभ भाव (${sav11} बल) और ${l7} स्वतंत्र पहचान बनाने की मजबूत क्षमता देते हैं।\n• **चुनौतियाँ (Cons — संभावित घर्षण):** ${is68 ? '6/8 दशा कोण' : 'अस्थायी गोचर दबाव'} भुगतान में देरी ला सकता है।\n\n**इसे सुरक्षित कैसे बनाएं (Smart Guardrail):** ${btDate} तक कम-लागत मॉडल रखें और बिना जांचे बड़ा कर्ज न लें।`;
+    } else {
+      cfText = isJob
+        ? `${profile.name}, if you still choose **${targetOpt}**, your active ${md.lord}–${ad.lord} cycle treats it as a steady income shield rather than your permanent ceiling.\n\n• **Pros (What supports you in your chart):** Your 6th-house service structure (${l6} in House ${l6Pos.house}) protects monthly cashflow and insulates you from early revenue volatility.\n• **Cons (Where you will face friction):** Because your 10th lord (${l10} in House ${l10Pos.house}) and ${is68 ? '6/8 angular pressure' : 'current Dasha tension'} push for autonomy, rigid hierarchy can trigger restlessness after 8–10 months.\n\n**How to Make It Work (Smart Guardrail):** Use a salaried role strictly as a 12-month capital runway until ${btDate}, without signing long lock-in bonds.`
+        : isBiz
+          ? `${profile.name}, if you jump into **${targetOpt}** right now, your ${md.lord}–${ad.lord} cycle rewards initiative while testing cashflow patience.\n\n• **Pros (What supports you in your chart):** Your 7th/11th enterprise indicators (${l7} and ${sav11} SAV support) back direct client ownership and scalable upside.\n• **Cons (Where you will face friction):** ${is68 ? 'A 6/8 Dasha angle' : 'Transitional transit pressure'} can stretch payment cycles and test early partner agreements.\n\n**How to Make It Work (Smart Guardrail):** Keep your venture asset-light with zero unhedged debt until ${btDate}, validating revenue on small pilots first.`
+          : `${profile.name}, if you proceed with **${targetOpt}**, your ${md.lord}–${ad.lord} cycle gives fast real-world feedback alongside clear guardrails.\n\n• **Pros (What supports you in your chart):** Immediate action removes guesswork and tests assumptions in real life.\n• **Cons (Where you will face friction):** ${is68 ? '6/8 sub-period friction' : 'Transitional timing'} requires extra patience before results compound.\n\n**How to Make It Work (Smart Guardrail):** Keep commitments modular and reversible until ${btDate}.`;
+    }
+
+    return {
+      kind: 'normal',
+      text: sanitizeConversationalOutput(dedupeTrigramsClient(cfText)),
+      citations: baseCitations,
+      verified: true,
+      verification: evaluateFourPointGate(chart, 10, 'D10'),
+      safeUpaya: safeUpayaCf,
+    };
+  }
+
+  type ClientDomain = 'career' | 'marriage' | 'family_mother' | 'wealth' | 'education' | 'health' | 'social' | 'general_live_transit';
+  const domainKeywords: Record<Exclude<ClientDomain, 'general_live_transit'>, string[]> = {
+    marriage: ['marriage', 'marry', 'marrige', 'marraige', 'wedding', 'partner', 'love', 'arranged', 'spouse', 'wife', 'husband', 'compatibility', 'shaadi', 'shadi', 'vivah', 'rishta', 'विवाह', 'शादी', 'जीवनसाथी'],
+    family_mother: ['mom', 'mother', 'maa', 'mummy', 'parents', 'family', 'home', 'ghar', 'upset', 'angry', 'fight', 'argument', 'माँ', 'मम्मी', 'परिवार', 'घर'],
+    health: ['sick', 'ill', 'illness', 'health', 'helth', 'fever', 'pain', 'weak', 'tired', 'energy', 'stress', 'sleep', 'stamina', 'vitality', 'fitness', 'recovery', 'sehat', 'tabiyat', 'bimari', 'सेहत', 'स्वास्थ्य', 'तबीयत'],
+    wealth: ['money', 'mony', 'wealth', 'finance', 'financial', 'saving', 'savings', 'investing', 'investment', 'property', 'house', 'car', 'debt', 'loan', 'profit', 'income', 'paisa', 'dhan', 'पैसा', 'धन', 'बचत', 'निवेश'],
+    education: ['higher studies', 'study', 'studies', 'exam', 'exams', 'college', 'degree', 'upsc', 'competitive', 'research', 'school', 'padhai', 'पढ़ाई', 'परीक्षा', 'शिक्षा'],
+    career: ['career', 'carrier', 'job', 'business', 'work', 'profession', 'promotion', 'boss', 'startup', 'interview', 'naukri', 'vyapar', 'kaam', 'करियर', 'नौकरी', 'व्यापार'],
+    social: ['travel', 'abroad', 'videsh', 'relocate', 'relocating', 'relocation', 'move', 'moving', 'stay', 'staying', 'friends', 'reputation', 'social', 'विदेश', 'यात्रा'],
+  };
+
+  const editDist = (a: string, b: string): number => {
+    const dp: number[][] = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+    for (let i = 0; i <= a.length; i++) dp[i][0] = i;
+    for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        dp[i][j] = Math.min(
+          dp[i - 1][j] + 1,
+          dp[i][j - 1] + 1,
+          dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+        );
+      }
+    }
+    return dp[a.length][b.length];
+  };
+
+  let topic: ClientDomain = 'general_live_transit';
+  let bestScore = 0;
+  for (const [dom, words] of Object.entries(domainKeywords) as [Exclude<ClientDomain, 'general_live_transit'>, string[]][]) {
+    let sc = 0;
+    for (const w of words) {
+      if (w.includes(' ') && qLower.includes(` ${w} `)) sc += 2;
+    }
+    for (const tok of qTokens) {
+      if (words.includes(tok)) {
+        sc += 1.5;
+      } else if (tok.length >= 4) {
+        const fuzzy = words.some((w) => !w.includes(' ') && w.length >= 4 && 1 - editDist(tok, w) / Math.max(tok.length, w.length) >= 0.78);
+        if (fuzzy) sc += 1.0;
+      }
+    }
+    if (sc > bestScore) {
+      bestScore = sc;
+      topic = dom;
+    }
+  }
+  const hasBinaryConnector = /\b(or|vs|versus|ya|between|better|suitable|choose)\b|या|अथवा/.test(qLower);
+  const hasCareerPoles =
+    /\b(job|service|naukri|employment)\b|नौकरी/.test(qLower) &&
+    /\b(business|startup|vyapar|freelance|venture|enterprise)\b|व्यापार/.test(qLower);
+  if (hasCareerPoles && hasBinaryConnector) {
+    topic = 'career';
+  }
+
+  const queryMode: 'binary_choice' | 'timing_window' | 'open_guidance' =
+    hasCareerPoles || /\b(or|vs|versus|ya|better)\b|या|अथवा/.test(qLower)
+      ? 'binary_choice'
+      : /\b(when|kab|timing|succeed|success|struggle|breakthrough|safalta|happens|happen)\b|this year|next month|कब|सफलता|संघर्ष/.test(qLower)
+        ? 'timing_window'
+        : 'open_guidance';
+
+  return buildTopicResponse(topic, queryMode, lang, profile, chart, baseCitations);
 }
 
 const BANNED_JARGON_RE =
@@ -344,8 +507,26 @@ function buildHouseAnswer(
   );
 }
 
+const RASHI_SHORT_EN = [
+  'Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo',
+  'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces',
+];
+const LAGNA_VOICE_EN = [
+  'decisive, action-first', 'resourceful, value-building', 'communicative, multi-threaded',
+  'protective, intuitive', 'expressive, leadership-minded', 'analytical, systems-focused',
+  'diplomatic, partnership-driven', 'investigative, resilient', 'principled, big-picture',
+  'structured, long-horizon', 'inventive, community-oriented', 'empathetic, reflective',
+];
+const HOUSE_THEME_CLIENT_EN: Record<number, string> = {
+  1: 'personal initiative', 2: 'savings and voice', 3: 'self-effort and communication',
+  4: 'home and foundational assets', 5: 'creative judgment and learning', 6: 'daily discipline and service',
+  7: 'partnerships and public dealing', 8: 'deep research and shared resources', 9: 'mentors and long-range vision',
+  10: 'visible leadership and reputation', 11: 'networks and steady gains', 12: 'foreign links and quiet strategy',
+};
+
 function buildTopicResponse(
-  topic: 'career' | 'marriage' | 'health' | 'finance' | 'dasha' | 'overview',
+  topic: 'career' | 'marriage' | 'family_mother' | 'wealth' | 'education' | 'health' | 'social' | 'general_live_transit',
+  queryMode: 'binary_choice' | 'timing_window' | 'open_guidance',
   lang: RishiLanguage,
   profile: BirthProfile,
   chart: KundliChart,
@@ -355,15 +536,24 @@ function buildTopicResponse(
   const hMap: Record<typeof topic, { house: number; varga: VargaId }> = {
     career: { house: 10, varga: 'D10' },
     marriage: { house: 7, varga: 'D9' },
-    health: { house: 6, varga: 'D1' },
-    finance: { house: 4, varga: 'D4' },
-    dasha: { house: 1, varga: 'D9' },
-    overview: { house: 1, varga: 'D9' },
+    family_mother: { house: 4, varga: 'D4' },
+    wealth: { house: 11, varga: 'D2' },
+    education: { house: 5, varga: 'D24' },
+    health: { house: 6, varga: 'D30' },
+    social: { house: 9, varga: 'D4' },
+    general_live_transit: { house: 1, varga: 'D9' },
   };
   const target = hMap[topic];
   const verification = evaluateFourPointGate(chart, target.house, target.varga);
   const cusp = chart.houses[target.house - 1];
   const lordPos = chart.planets[cusp.rashiLord];
+  const lagnaIdx = chart.lagna.rashi;
+  const lagnaName = RASHI_SHORT_EN[lagnaIdx];
+  const lagnaVoice = LAGNA_VOICE_EN[lagnaIdx];
+  const mdHouses = chart.houses.filter((h) => h.rashiLord === md.lord).map((h) => HOUSE_THEME_CLIENT_EN[h.house]);
+  const adHouses = chart.houses.filter((h) => h.rashiLord === ad.lord).map((h) => HOUSE_THEME_CLIENT_EN[h.house]);
+  const mdTheme = mdHouses[0] ?? 'personal direction';
+  const adTheme = adHouses[0] ?? 'daily execution';
 
   const citations: RishiCitation[] = [
     ...baseCitations,
@@ -371,48 +561,195 @@ function buildTopicResponse(
     { label: 'Nakshatra Pada', value: `${lordPos.nakshatra.name} P${lordPos.nakshatra.pada}` },
   ];
 
-  const safeUpaya = generateSafeUpayas(chart, ad.lord, new Date().getDay(), false, lang);
+  const upayaPlanet: PlanetId =
+    topic === 'family_mother'
+      ? 'Moon'
+      : topic === 'health'
+        ? chart.houses[0].rashiLord
+        : topic === 'marriage'
+          ? 'Venus'
+          : ad.lord;
+  const safeUpaya = generateSafeUpayas(chart, upayaPlanet, new Date().getDay(), false, lang);
   const strong = verification.gatesPassed >= 3;
 
-  let text = '';
-  if (lang === 'hi') {
-    const topicAnswer: Record<typeof topic, string> = {
-      career: `${profile.name}, करियर के मामले में अभी आपका समय ${strong ? 'स्थिर प्रगति और पहचान बनाने का है' : 'नींव मज़बूत करने और धैर्य से तैयारी करने का है'}। जल्दबाज़ी के बजाय लगातार और व्यवस्थित काम आपको आगे ले जाएगा।`,
-      marriage: `${profile.name}, रिश्तों और साझेदारी में अभी शांत संवाद और आपसी समझ सबसे बड़ी ताक़त है। ${chart.manglik.cancelled ? 'किसी भी पुराने अवरोध को लेकर चिंता करने की ज़रूरत नहीं है क्योंकि कुंडली में प्राकृतिक संतुलन मौजूद है।' : 'धैर्य और स्पष्ट बातचीत से विश्वास गहरा होगा।'}`,
-      finance: `${profile.name}, धन और स्थिरता के लिहाज़ से अभी बचत और सोच-समझकर निवेश करने का समय है। अचानक बड़े जोखिम लेने से बचें और नियमित योजना पर टिके रहें।`,
-      health: `${profile.name}, सेहत और मानसिक शांति के लिए अभी अपनी दिनचर्या को संतुलित रखना सबसे कारगर रहेगा। अच्छी नींद और हल्की शारीरिक सक्रियता ऊर्जा को बनाए रखेगी।`,
-      dasha: `${profile.name}, अभी आपका जीवन अध्याय अनुशासन और दीर्घकालिक स्पष्टता की ओर इशारा कर रहा है। जो काम आप आज धैर्य से शुरू करेंगे, उसका असर आगे चलकर बहुत ठोस रहेगा।`,
-      overview: `${profile.name}, आपकी कुंडली की कुल ऊर्जा अभी शांत आत्मविश्वास और व्यावहारिक कदम उठाने का समर्थन कर रही है। अपने मुख्य लक्ष्य पर ध्यान केंद्रित रखें।`,
-    };
-    text = `${topicAnswer[topic]}\n\n• **अभी क्या चल रहा है:** ${strong ? 'आपके प्रयासों और समय के बीच अच्छा तालमेल बन रहा है।' : 'धीमी गति आपको सही दिशा परखने और गलतियाँ सुधारने का मौका दे रही है।'}\n• **आगे क्या खुल रहा है:** विश्वसनीय लोगों की सलाह और नियमित मेहनत से आने वाले महीनों में स्पष्ट सुधार दिखेगा।\n\n**अगला व्यावहारिक कदम:** ${safeUpaya.behavioralUpaya}`;
-  } else if (lang === 'hinglish') {
-    const topicAnswer: Record<typeof topic, string> = {
-      career: `${profile.name}, career ke hisaab se abhi aapka phase ${strong ? 'steady growth aur recognition ka hai' : 'apni base strong karne aur patience rakhne ka hai'}. Short-cuts ki jagah consistent kaam aapko strong position mein layega.`,
-      marriage: `${profile.name}, relationships aur partnership mein abhi calm communication aur mutual respect sabse zaroori hai. Overthinking kam karke clear baat karne se trust build hoga.`,
-      finance: `${profile.name}, paise aur savings ke liye abhi steady planning best rahegi. Impulsive spending avoid karein aur long-term stability par focus karein.`,
-      health: `${profile.name}, health aur peace of mind ke liye abhi apni daily routine, sleep aur light exercise ko regular rakhna sabse helpful rahega.`,
-      dasha: `${profile.name}, aapka current life chapter discipline aur long-term clarity maang raha hai. Jo kaam aap abhi patience se build karenge, woh aage chal kar solid result dega.`,
-      overview: `${profile.name}, aapke chart ki overall energy abhi grounded decisions aur steady progress ko support kar rahi hai.`,
-    };
-    text = `${topicAnswer[topic]}\n\n• **Abhi kya chal raha hai:** ${strong ? 'Aapke efforts ko natural timing ka support mil raha hai.' : 'Thodi slow speed aapko better planning karne ka space de rahi hai.'}\n• **Aage kya khul raha hai:** Consistent routine aur trusted guidance se aane wale months mein clarity badhegi.\n\n**One Practical Next Step:** ${safeUpaya.behavioralUpaya}`;
+  // Binary-Choice Chart Delta Scoring across all 6 domains
+  const h10Lord = chart.planets[chart.houses[9].rashiLord];
+  const h7Lord = chart.planets[chart.houses[6].rashiLord];
+  const h5Lord = chart.planets[chart.houses[4].rashiLord];
+  const h4Lord = chart.planets[chart.houses[3].rashiLord];
+  const h2Lord = chart.planets[chart.houses[1].rashiLord];
+  const h11Lord = chart.planets[chart.houses[10].rashiLord];
+
+  let verdictEn = '';
+  let verdictHi = '';
+  let chartShowEn = '';
+  let chartShowHi = '';
+
+  if (topic === 'career') {
+    const bizScore = ([3, 7, 11, 9].includes(h10Lord.house) ? 2 : 0) + (['Mercury', 'Rahu', 'Mars', 'Venus'].includes(md.lord) ? 2 : 0) + chart.houses[6].planets.length + chart.houses[10].planets.length;
+    const jobScore = ([6, 10, 2, 1].includes(h10Lord.house) ? 2 : 0) + (['Saturn', 'Sun', 'Moon', 'Jupiter'].includes(md.lord) ? 2 : 0) + chart.houses[5].planets.length + chart.houses[9].planets.length;
+    const favorBiz = bizScore > jobScore;
+    if (queryMode === 'binary_choice') {
+      verdictEn = favorBiz
+        ? `${profile.name}, for your ${lagnaName} chart in ${md.lord}–${ad.lord}, **independent Business / Enterprise** holds the stronger edge over a conventional job right now.`
+        : `${profile.name}, for your ${lagnaName} chart in ${md.lord}–${ad.lord}, **structured Job / Service leadership** outperforms solo business risk right now.`;
+      verdictHi = favorBiz
+        ? `${profile.name}, आपकी ${lagnaName} लग्न और ${md.lord}–${ad.lord} दशा में अभी **स्वतंत्र व्यवसाय (Business)** नौकरी से अधिक अनुकूल है।`
+        : `${profile.name}, आपकी ${lagnaName} लग्न और ${md.lord}–${ad.lord} दशा में अभी **संगठित नौकरी (Job/Leadership)** अधिक स्थिर प्रगति देगी।`;
+    } else {
+      verdictEn = `${profile.name}, your ${lagnaName} career axis in ${md.lord}–${ad.lord} rewards steady execution around ${HOUSE_THEME_CLIENT_EN[h10Lord.house]}.`;
+      verdictHi = `${profile.name}, आपकी ${lagnaName} लग्न और ${md.lord}–${ad.lord} दशा में कार्यक्षेत्र की उन्नति ${HOUSE_THEME_CLIENT_EN[h10Lord.house]} से जुड़कर आगे बढ़ रही है।`;
+    }
+    chartShowEn = `Your ${lagnaVoice} temperament channels career growth through ${HOUSE_THEME_CLIENT_EN[h10Lord.house]}, backed by ${chart.charaKarakas.find((k) => k.karaka === 'AmK')?.planet ?? lordPos.id} as your skill driver.`;
+    chartShowHi = `आपकी कार्यक्षमता ${HOUSE_THEME_CLIENT_EN[h10Lord.house]} से जुड़कर बढ़ती है और आपका ${md.lord}–${ad.lord} चरण इसी क्षेत्र को सक्रिय कर रहा है।`;
+  } else if (topic === 'marriage') {
+    const favorLove = ([1, 5, 7, 11].includes(h5Lord.house) || [1, 5, 11].includes(h7Lord.house)) && ['Venus', 'Rahu', 'Moon', 'Mercury'].includes(md.lord);
+    verdictEn = favorLove
+      ? `${profile.name}, your ${lagnaName} chart and ${md.lord}–${ad.lord} phase lean toward **self-chosen / Love partnership** built on genuine emotional resonance.`
+      : `${profile.name}, your ${lagnaName} chart and ${md.lord}–${ad.lord} phase favor **family-guided / Arranged alignment** for steady domestic harmony.`;
+    verdictHi = favorLove
+      ? `${profile.name}, आपकी ${lagnaName} कुंडली और ${md.lord}–${ad.lord} दशा **स्व-पसंद / प्रेम विवाह** के पक्ष में अधिक स्पष्ट संकेत दे रही है।`
+      : `${profile.name}, आपकी ${lagnaName} कुंडली और ${md.lord}–${ad.lord} दशा **परिवार-समर्थित (Arranged) विवाह** में बेहतर स्थिरता दिखाती है।`;
+    chartShowEn = `Relationship bonds anchor through ${HOUSE_THEME_CLIENT_EN[h7Lord.house]} with ${chart.manglik.cancelled ? 'natural Mars balance (Parihara) already softening friction' : 'clear mutual expectations needed'}.`;
+    chartShowHi = `रिश्तों का तालमेल ${HOUSE_THEME_CLIENT_EN[h7Lord.house]} से जुड़ा है${chart.manglik.cancelled ? ' और मंगल प्रभाव का प्राकृतिक संतुलन मौजूद है।' : '।'}`;
+  } else if (topic === 'wealth') {
+    const favorInvest = [2, 5, 9, 11].includes(h11Lord.house) && [2, 5, 9, 11].includes(h2Lord.house) && strong;
+    verdictEn = favorInvest
+      ? `${profile.name}, with ${md.lord}–${ad.lord} supporting your ${lagnaName} gain axis, **measured Investing & asset growth** beats sitting purely in cash.`
+      : `${profile.name}, for your ${lagnaName} chart in ${md.lord}–${ad.lord}, **Saving & reserve protection** beats aggressive investing right now.`;
+    verdictHi = favorInvest
+      ? `${profile.name}, ${md.lord}–${ad.lord} दशा में अभी **समझदारी भरा निवेश (Investing)** केवल बचत से अधिक फलदायी है।`
+      : `${profile.name}, ${md.lord}–${ad.lord} दशा में अभी **सुरक्षित बचत (Saving)** आक्रामक निवेश से बेहतर है।`;
+    chartShowEn = `Accumulated wealth ties to ${HOUSE_THEME_CLIENT_EN[h2Lord.house]} while cashflow scales via ${HOUSE_THEME_CLIENT_EN[h11Lord.house]}.`;
+    chartShowHi = `आपकी बचत ${HOUSE_THEME_CLIENT_EN[h2Lord.house]} और आय प्रवाह ${HOUSE_THEME_CLIENT_EN[h11Lord.house]} से संचालित होता है।`;
+  } else if (topic === 'education') {
+    const favorStudy = [1, 4, 5, 9].includes(h5Lord.house) || ['Mercury', 'Jupiter', 'Sun', 'Moon'].includes(md.lord);
+    verdictEn = favorStudy
+      ? `${profile.name}, your ${lagnaName} learning profile in ${md.lord}–${ad.lord} favors **Higher Studies / Structured Certification** right now.`
+      : `${profile.name}, your ${lagnaName} chart in ${md.lord}–${ad.lord} rewards **Practical Applied Work & Skill-Building** over purely theoretical study.`;
+    verdictHi = favorStudy
+      ? `${profile.name}, आपकी ${lagnaName} कुंडली में अभी **उच्च अध्ययन / परीक्षा तैयारी (Higher Studies)** अधिक लाभकारी है।`
+      : `${profile.name}, आपकी ${lagnaName} कुंडली में अभी **व्यावहारिक कार्य और कौशल (Applied Work)** अधिक तेजी से आगे बढ़ाएगा।`;
+    chartShowEn = `Your ${lagnaVoice} mind absorbs deepest through ${HOUSE_THEME_CLIENT_EN[h5Lord.house]} and ${HOUSE_THEME_CLIENT_EN[h4Lord.house]}.`;
+    chartShowHi = `आपकी सीखने की क्षमता ${HOUSE_THEME_CLIENT_EN[h5Lord.house]} से जुड़कर सबसे अच्छा परिणाम देती है।`;
+  } else if (topic === 'family_mother') {
+    verdictEn = `${profile.name}, recent tension with your mother and at home stems from fast-moving transit pressure hitting your ${lagnaName} 4th-house and Natal Moon axis over the past two months.`;
+    verdictHi = `${profile.name}, पिछले कुछ समय में माता और घर-परिवार से जुड़ा तनाव आपके चतुर्थ भाव व चंद्रमा पर अस्थायी गोचर दबाव के कारण बढ़ा है।`;
+    chartShowEn = `Your 4th-house lord (${h4Lord.id}) sits in ${HOUSE_THEME_CLIENT_EN[h4Lord.house]}, making unspoken family expectations feel unusually heavy until this short Moon transit clears in 4–6 weeks.`;
+    chartShowHi = `चतुर्थेश (${h4Lord.id}) ${HOUSE_THEME_CLIENT_EN[h4Lord.house]} से जुड़ने के कारण घर में भावनात्मक संवेदनशीलता अधिक महसूस हो रही है।`;
+  } else if (topic === 'health') {
+    verdictEn = `${profile.name}, feeling under the weather or fatigued this month reflects a temporary dip in your ${lagnaName} 1st/6th-house vitality axis (lifestyle guidance only, not medical advice).`;
+    verdictHi = `${profile.name}, इस महीने तबीयत या ऊर्जा में कमी लगना आपके लग्न व षष्ठ भाव पर अस्थायी गोचर दबाव का संकेत है (केवल जीवनशैली मार्गदर्शन, चिकित्सीय सलाह नहीं)।`;
+    chartShowEn = `Physical stamina tracks ${HOUSE_THEME_CLIENT_EN[chart.planets[chart.houses[0].rashiLord].house]} alongside ${chart.charaKarakas.find((k) => k.karaka === 'AK')?.planet ?? md.lord} recovery pacing.`;
+    chartShowHi = `आपकी शारीरिक सहनशक्ति ${HOUSE_THEME_CLIENT_EN[chart.planets[chart.houses[0].rashiLord].house]} के संतुलन पर निर्भर करती है।`;
+  } else if (topic === 'general_live_transit') {
+    const transitsNow = getCurrentTransitRashis();
+    const jupHouse = ((transitsNow.jupiterRashi - lagnaIdx + 12) % 12) + 1;
+    const satHouse = ((transitsNow.saturnRashi - lagnaIdx + 12) % 12) + 1;
+    verdictEn = `${profile.name}, in your ${lagnaName} chart right now, live transits are spotlighting ${HOUSE_THEME_CLIENT_EN[jupHouse]} and ${HOUSE_THEME_CLIENT_EN[satHouse]}.`;
+    verdictHi = `${profile.name}, आपकी ${lagnaName} कुंडली में अभी मुख्य गोचर ${HOUSE_THEME_CLIENT_EN[jupHouse]} और ${HOUSE_THEME_CLIENT_EN[satHouse]} को सक्रिय कर रहा है।`;
+    chartShowEn = `Your ${lagnaVoice} temperament channels ${md.lord}–${ad.lord} energy best through ${HOUSE_THEME_CLIENT_EN[jupHouse]}.`;
+    chartShowHi = `आपका ${md.lord}–${ad.lord} चरण इस समय ${HOUSE_THEME_CLIENT_EN[jupHouse]} में स्पष्ट प्रगति दे रहा है।`;
   } else {
-    const topicAnswer: Record<typeof topic, string> = {
-      career: `The short answer, ${profile.name}, is that your career chapter favors ${strong ? 'steady, visible momentum and thoughtful leadership' : 'patient skill-building and quiet preparation before your next leap'}. Consistency matters far more than speed right now.`,
-      marriage: `${profile.name}, in love and partnership, this period rewards emotional honesty and unhurried listening. ${chart.manglik.cancelled ? 'Reassuringly, classic friction patterns in your chart are naturally softened, so focus on real-world trust.' : 'Warmth and clear expectations will deepen your bond.'}`,
-      finance: `When it comes to money and security, ${profile.name}, you are in a phase that rewards disciplined saving and measured choices over impulsive risks.`,
-      health: `For your energy and peace of mind, ${profile.name}, protecting your sleep rhythm and keeping a calm morning routine will make the biggest difference right now.`,
-      dasha: `Your current life chapter (${md.lord}–${ad.lord} phase) is nudging you toward steadiness, clearer boundaries, and building things that last rather than chasing quick wins.`,
-      overview: `Overall, ${profile.name}, your chart points toward grounded confidence—when you simplify your priorities and stay steady, the right doors open naturally.`,
-    };
-    text = `${topicAnswer[topic]}\n\n• **Why things may have felt this way recently:** ${strong ? 'Your ongoing efforts are lining up well with supportive timing.' : 'A slightly slower pace right now is helping you refine your direction without burning out.'}\n• **What opens up next:** Staying consistent with trusted mentors and daily structure brings clearer progress over the coming months.\n\n**One Practical Next Step:** ${safeUpaya.behavioralUpaya}`;
+    const favorRelocate = [3, 9, 11, 12].includes(h4Lord.house) || ['Rahu', 'Venus', 'Saturn', 'Mercury'].includes(md.lord);
+    verdictEn = favorRelocate
+      ? `${profile.name}, for your ${lagnaName} chart in ${md.lord}–${ad.lord}, **Relocating / expanding into a new environment** offers stronger momentum than staying static.`
+      : `${profile.name}, for your ${lagnaName} chart in ${md.lord}–${ad.lord}, **Consolidating at Home / Staying Put** outperforms a disruptive move right now.`;
+    verdictHi = favorRelocate
+      ? `${profile.name}, आपकी ${lagnaName} लग्न और ${md.lord}–${ad.lord} दशा में **स्थान परिवर्तन / नई जगह जाना (Relocation)** अधिक प्रगति देगा।`
+      : `${profile.name}, आपकी ${lagnaName} लग्न और ${md.lord}–${ad.lord} दशा में अभी **मौजूदा स्थान व परिवार को मजबूत करना** बेहतर रहेगा।`;
+    chartShowEn = `Home roots and social reputation link directly to ${HOUSE_THEME_CLIENT_EN[h4Lord.house]}.`;
+    chartShowHi = `घर-परिवार और सामाजिक दायरा ${HOUSE_THEME_CLIENT_EN[h4Lord.house]} से सीधे जुड़ा है।`;
+  }
+
+  const nowMs = Date.now();
+  const horizonMs = nowMs + 36 * 30.4375 * 86400 * 1000;
+  const fmtMY = (ms: number, useHi: boolean) =>
+    new Date(ms).toLocaleDateString(useHi ? 'hi-IN' : 'en-US', { month: 'long', year: 'numeric' });
+  const allAds = chart.dashas.flatMap((m) => m.children ?? []);
+  const currAd = allAds.find((a) => nowMs >= a.startMs && nowMs <= a.endMs) ?? ad;
+  const currEndLabel = fmtMY(currAd.endMs, lang === 'hi');
+  const upcomingAds = allAds.filter((a) => a.startMs >= currAd.endMs - 86400000 && a.startMs <= horizonMs);
+  const winningAd =
+    upcomingAds.find((a) => {
+      const ruled = chart.houses.filter((h) => h.rashiLord === a.lord).map((h) => h.house);
+      const hPos = chart.planets[a.lord].house;
+      return ruled.some((h) => [1, 4, 5, 7, 9, 10, 11].includes(h)) || [1, 5, 9, 10, 11].includes(hPos);
+    }) ??
+    upcomingAds[0] ??
+    currAd;
+  const winRange = `${fmtMY(winningAd.startMs, lang === 'hi')} – ${fmtMY(Math.min(winningAd.endMs, horizonMs), lang === 'hi')}`;
+  const trigTheme = HOUSE_THEME_CLIENT_EN[chart.planets[winningAd.lord].house] ?? 'personal growth';
+  const currRelDiff = ((chart.planets[currAd.lord].house - chart.planets[md.lord].house + 12) % 12) + 1;
+  const shadashtaka = currRelDiff === 6 || currRelDiff === 8;
+
+  let suggestedWhatIf: string | undefined;
+  if (topic === 'career' && queryMode === 'binary_choice') {
+    const bizScore = ([3, 7, 11, 9].includes(h10Lord.house) ? 2 : 0) + (['Mercury', 'Rahu', 'Mars', 'Venus'].includes(md.lord) ? 2 : 0) + chart.houses[6].planets.length + chart.houses[10].planets.length;
+    const jobScore = ([6, 10, 2, 1].includes(h10Lord.house) ? 2 : 0) + (['Saturn', 'Sun', 'Moon', 'Jupiter'].includes(md.lord) ? 2 : 0) + chart.houses[5].planets.length + chart.houses[9].planets.length;
+    const favorBiz = bizScore > jobScore;
+    const recOpt = favorBiz ? 'Independent Business / Enterprise' : 'Conventional Salaried Job';
+    const altOpt = favorBiz ? 'Conventional Salaried Job' : 'Independent Business / Enterprise';
+    suggestedWhatIf = favorBiz ? 'What if I choose Job instead?' : 'What if I start Business instead?';
+    MENTOR_STATE_STORE.set(profile.id, {
+      lastDomain: 'career',
+      recommendedOption: recOpt,
+      alternateOption: altOpt,
+      breakthroughDate: currEndLabel,
+    });
+  } else if (queryMode === 'timing_window') {
+    suggestedWhatIf = `What if I don't wait until ${currEndLabel}?`;
+    MENTOR_STATE_STORE.set(profile.id, {
+      lastDomain: topic,
+      recommendedOption: `Wait until ${currEndLabel}`,
+      alternateOption: 'Proceeding Immediately',
+      breakthroughDate: currEndLabel,
+    });
+  }
+
+  let text = '';
+  if (queryMode === 'timing_window') {
+    const domainTimingLeadEn =
+      topic === 'marriage'
+        ? `${profile.name}, your chart points to a supportive **marriage & partnership window between ${winRange}**, when ${winningAd.lord} activates your 7th-house and Navamsa bond.`
+        : topic === 'family_mother'
+          ? `${profile.name}, emotional harmony with your mother eases steadily into **${winRange}**, once the short-term 4th-house and Moon transit clears.`
+          : topic === 'health'
+            ? `${profile.name}, your vitality and recovery rhythm strengthen cleanly into **${winRange}**, as your Lagna and 6th-house cycle stabilizes (lifestyle guidance only, not medical advice).`
+            : `${profile.name}, your chart points to a clear breakthrough window between **${winRange}**, when the ${winningAd.lord} cycle activates ${trigTheme}.`;
+
+    const domainTimingAvoidEn =
+      topic === 'marriage'
+        ? `Avoid forcing relationship ultimatums before **${currEndLabel}** or spending on paid marriage rituals.`
+        : topic === 'family_mother'
+          ? `Avoid defending yourself sharply or re-opening old family arguments before **${currEndLabel}**.`
+          : topic === 'health'
+            ? `Avoid late nights, skipped meals, or ignoring persistent symptoms before **${currEndLabel}**—consult a doctor whenever needed.`
+            : `Avoid impulsive commitments or unhedged risk before **${currEndLabel}**.`;
+
+    if (lang === 'hi') {
+      text = `${profile.name}, आपकी कुंडली के अनुसार प्रमुख सकारात्मक बदलाव काल **${winRange}** के बीच बन रहा है।\n\n• **अभी ऐसा क्यों लग रहा है:** ${chartShowHi}\n• **यह चरण कब तक रहेगा:** वर्तमान दबाव वाला चरण **${currEndLabel}** तक धीरे-धीरे कम होकर सहज होगा।\n• **क्या करें (What to Lean Into):** ${md.lord}–${currAd.lord} के इस दौर में धैर्य, नियमित संवाद और संतुलित दिनचर्या बनाए रखें।\n• **क्या टालें (What to Avoid):** ${currEndLabel} से पहले जल्दबाजी में भावनात्मक प्रतिक्रिया या बड़ा जोखिम न लें।`;
+    } else if (lang === 'hinglish') {
+      text = `${domainTimingLeadEn}\n\n• **Abhi aisa kyun lag raha hai:** ${chartShowEn}\n• **Yeh phase kab tak chalega:** Yeh testing sub-period **${currEndLabel}** tak taper off ho jayega.\n• **What to Lean Into:** Steady routine aur calm conversation maintain karein.\n• **What to Avoid:** ${domainTimingAvoidEn}`;
+    } else {
+      text = `${domainTimingLeadEn}\n\n• **Why this is happening right now:** Inside ${md.lord}, the active ${currAd.lord} sub-period puts ${shadashtaka ? 'angular friction' : 'quiet groundwork'} across ${adTheme}, making this month feel heavier than usual.\n• **How long this current phase lasts:** This testing phase tapers off by **${currEndLabel}**, clearing space for calmer progress.\n• **What to Lean Into:** ${chartShowEn}\n• **What to Avoid:** ${domainTimingAvoidEn}`;
+    }
+  } else if (lang === 'hi') {
+    text = `${verdictHi}\n\n• **कुंडली का संकेत:** ${chartShowHi}\n• **वर्तमान दशा और अवधि:** ${md.lord}–${ad.lord} दशा ${mdTheme} पर केंद्रित है और वर्तमान चरण **${currEndLabel}** तक चलेगा।\n• **क्या करें (What to Lean Into):** ${strong ? 'अपनी मुख्य योजना को नियमित रूप से आगे बढ़ाएं।' : 'कौशल और आधार को शांत ढंग से मजबूत करें।'}\n• **क्या टालें (What to Avoid):** ${currEndLabel} से पहले बिना सोचे-समझे बड़ा बदलाव न करें।`;
+  } else if (lang === 'hinglish') {
+    text = `${verdictEn}\n\n• **Chart kya dikhata hai:** ${chartShowEn}\n• **Current Dasha & timing:** ${md.lord}–${ad.lord} cycle abhi ${mdTheme} par focus kar raha hai aur yeh phase **${currEndLabel}** tak chalega.\n• **What to Lean Into:** Apni strengths par steady execution rakhein.\n• **What to Avoid:** ${currEndLabel} se pehle impulsive commitments avoid karein.`;
+  } else {
+    const dashaPhrase = mdTheme === HOUSE_THEME_CLIENT_EN[h10Lord.house] ? adTheme : mdTheme;
+    text = `${verdictEn}\n\n• **What your chart shows:** ${chartShowEn}\n• **Current Dasha & timing:** Your active ${md.lord}–${ad.lord} chapter emphasizes ${dashaPhrase} (${strong ? 'supporting steady execution' : 'favoring structured preparation'}) and this phase runs until **${currEndLabel}**.\n• **What to Lean Into:** Build measurable proof of skill and lean on trusted advisors.\n• **What to Avoid:** Avoid impulsive switches or unhedged financial commitments before **${currEndLabel}**.${suggestedWhatIf ? `\n\n*Considering the other route? Ask "${suggestedWhatIf}" for exact chart-backed pros and cons.*` : ''}`;
   }
 
   return {
     kind: 'normal',
-    text: sanitizeConversationalOutput(text),
+    text: sanitizeConversationalOutput(dedupeTrigramsClient(text)),
     citations,
     verified: true,
     verification,
     safeUpaya,
+    suggestedWhatIf,
   };
 }

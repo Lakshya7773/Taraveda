@@ -394,8 +394,8 @@ export const KundliTab: React.FC<KundliTabProps> = ({
         )}
       </section>
 
-      {/* BELOW CHART: Horizontal Pill Sub-Navigation (Renders ONE category at a time) */}
-      <div className="flex gap-2 min-w-0 max-w-full overflow-x-auto pb-1 no-print">
+      {/* BELOW CHART: Adaptive Pill Sub-Navigation (Renders ONE category at a time) */}
+      <div className="flex flex-wrap gap-2 min-w-0 max-w-full pb-1 no-print">
         {(
           [
             { id: 'summary', label: 'Summary' },
@@ -768,7 +768,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                             type="button"
                             onClick={() => (q.onSelect as (v: string) => void)(opt)}
                             aria-pressed={active}
-                            className="tap-target pressable px-3 py-2.5 rounded-2xl border text-xs font-semibold text-left"
+                            className="tap-target pressable min-w-0 [overflow-wrap:anywhere] px-3 py-2.5 rounded-2xl border text-xs font-semibold text-left leading-snug"
                             style={{
                               backgroundColor: active ? 'var(--accent-saffron-soft)' : 'var(--bg-canvas)',
                               borderColor: active ? 'var(--accent-saffron)' : 'var(--border-card)',
@@ -824,7 +824,7 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                             type="button"
                             onClick={() => (q.onSelect as (v: string) => void)(opt)}
                             aria-pressed={active}
-                            className="tap-target pressable px-3 py-2.5 rounded-2xl border text-xs font-semibold text-left"
+                            className="tap-target pressable min-w-0 [overflow-wrap:anywhere] px-3 py-2.5 rounded-2xl border text-xs font-semibold text-left leading-snug"
                             style={{
                               backgroundColor: active ? 'var(--accent-saffron-soft)' : 'var(--bg-canvas)',
                               borderColor: active ? 'var(--accent-saffron)' : 'var(--border-card)',

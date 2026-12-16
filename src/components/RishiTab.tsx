@@ -19,6 +19,7 @@ interface RishiTabProps {
   profiles: BirthProfile[];
   config: ChartConfig;
   chart: KundliChart;
+  appLang?: 'en' | 'hi';
   onOpenTrace: (lang: RishiLanguage) => void;
   prefillQuery?: string | null;
   onConsumePrefill?: () => void;
@@ -33,6 +34,7 @@ interface ChatMessage {
   verified?: boolean;
   verification?: ConvergenceBreakdown;
   safeUpaya?: SafeUpayaPacket;
+  suggestedWhatIf?: string;
   stage1?: boolean;
 }
 
@@ -75,17 +77,39 @@ export const RishiTab: React.FC<RishiTabProps> = ({
   profiles,
   config,
   chart,
+  appLang = 'en',
   onOpenTrace,
   prefillQuery,
   onConsumePrefill,
 }) => {
   const [mode, setMode] = useState<'acharya' | 'match'>('acharya');
-  const [lang, setLang] = useState<RishiLanguage>('en');
+  const [lang, setLang] = useState<RishiLanguage>(appLang);
+
+  useEffect(() => {
+    setLang((prev) => (prev === 'hinglish' ? prev : appLang));
+  }, [appLang]);
+  const profileKey = `${profile.id}:${profile.dob}:${profile.rectifiedTime ?? profile.tob}:${profile.city.lat}:${profile.city.lon}`;
   const rishi1Packet = useMemo(() => evaluateRishi1PlaybookClient(chart, lang), [chart, lang]);
   const [input, setInput] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messagesByProfile, setMessagesByProfile] = useState<Record<string, ChatMessage[]>>({});
+  const messages = messagesByProfile[profileKey] ?? [];
+  const setMessages = (updater: (prev: ChatMessage[]) => ChatMessage[]) => {
+    setMessagesByProfile((prevMap) => ({
+      ...prevMap,
+      [profileKey]: updater(prevMap[profileKey] ?? []),
+    }));
+  };
   const [openVerifyId, setOpenVerifyId] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
+
+  useEffect(() => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setIsStreaming(false);
+    setOpenVerifyId(null);
+    stopOfflineSpeech();
+    setSpeakingMsgId(null);
+  }, [profileKey]);
   const [autoVoiceReply, setAutoVoiceReply] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
@@ -184,6 +208,7 @@ export const RishiTab: React.FC<RishiTabProps> = ({
                   verified: done ? res.verified : false,
                   verification: done ? res.verification : undefined,
                   safeUpaya: done ? res.safeUpaya : undefined,
+                  suggestedWhatIf: done ? res.suggestedWhatIf : undefined,
                 }
               : m
           )
@@ -339,6 +364,7 @@ export const RishiTab: React.FC<RishiTabProps> = ({
                       verified={m.verified}
                       verification={m.verification}
                       safeUpaya={m.safeUpaya}
+                      suggestedWhatIf={m.suggestedWhatIf}
                       packet={rishi1Packet}
                       lang={lang}
                       isSpeaking={speakingMsgId === m.id}
@@ -346,6 +372,7 @@ export const RishiTab: React.FC<RishiTabProps> = ({
                       onToggleSpeak={() => handleToggleSpeak(m.id, m.text)}
                       onToggleVerify={() => setOpenVerifyId(verifyOpen ? null : m.id)}
                       onOpenTrace={() => onOpenTrace(lang)}
+                      onAskCounterfactual={(cq) => sendQuery(cq)}
                     />
                   </div>
                 );
@@ -384,8 +411,8 @@ export const RishiTab: React.FC<RishiTabProps> = ({
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 lang === 'hi'
-                  ? 'अपना प्रश्न पूछें (उदा. करियर, विवाह, दशा)...'
-                  : 'Ask Rishi-1 about your chart, Dasha, or any house...'
+                  ? 'कुंडली से कुछ भी पूछें, या "What if..." आज़माएं...'
+                  : "Ask Rishi-1 anything, or counter with 'What if...'"
               }
               className="flex-1 min-h-[46px] px-4 rounded-2xl border text-sm outline-none"
               style={{
@@ -410,8 +437,8 @@ export const RishiTab: React.FC<RishiTabProps> = ({
             <button
               type="submit"
               disabled={!input.trim() || isStreaming}
-              className="tap-target pressable px-4 rounded-2xl text-white flex items-center justify-center disabled:opacity-40"
-              style={{ backgroundColor: 'var(--accent-saffron-fill)' }}
+              className="tap-target pressable px-4 rounded-2xl text-[#0E111D] font-semibold flex items-center justify-center disabled:opacity-40"
+              style={{ backgroundColor: '#D4AF37' }}
               aria-label="Send question"
             >
               <Send className="w-4 h-4" aria-hidden="true" />
