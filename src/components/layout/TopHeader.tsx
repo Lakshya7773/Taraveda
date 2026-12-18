@@ -57,13 +57,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             aria-label="Open Profile Vault"
           >
             <div
-              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 overflow-hidden bg-[#0E111D] border"
               style={{
-                backgroundColor: 'rgba(212, 175, 55, 0.16)',
+                borderColor: 'rgba(212, 175, 55, 0.35)',
                 color: '#D4AF37',
               }}
             >
-              <BrandMark size={18} />
+              <BrandMark size={28} />
             </div>
             <div className="min-w-0 text-left">
               <div className="flex items-center gap-1 min-w-0">

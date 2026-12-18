@@ -14,16 +14,16 @@ const config: CapacitorConfig = {
     },
     StatusBar: {
       overlaysWebView: true,
-      style: 'DEFAULT',
+      style: 'DARK',
     },
     SplashScreen: {
       launchAutoHide: true,
-      backgroundColor: '#FAF8F5',
+      backgroundColor: '#0E111D',
       showSpinner: false,
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_taraveda',
-      iconColor: '#D97706',
+      iconColor: '#D4AF37',
     },
   },
 };

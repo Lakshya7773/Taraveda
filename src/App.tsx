@@ -22,21 +22,23 @@ import {
 } from './lib/storage';
 import { IntakeFlow } from './components/IntakeFlow';
 import { TopHeader } from './components/layout/TopHeader';
+import { BrandSplashScreen } from './components/brand/BrandSplashScreen';
 import { TodayTab } from './components/TodayTab';
 import { KundliTab, type KundliSubTab } from './components/KundliTab';
 import { RishiTab } from './components/RishiTab';
 import { TimelineCalendarView } from './components/TimelineCalendarView';
 import { Rishi1TraceDrawer } from './components/rishi1/Rishi1TraceDrawer';
 import { SpringBottomSheet } from './components/SpringBottomSheet';
-import { BrandMark } from './components/BrandMark';
 import { evaluateRishi1PlaybookClient } from './lib/rishi1Playbook';
 import { purgeAllSovereignData } from './lib/offlineCache';
+import { getCopy } from './locales';
 
 type MainTab = 'today' | 'kundli' | 'timeline' | 'rishi';
 
 export const App: React.FC = () => {
   const [profiles, setProfiles] = useState<BirthProfile[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(() => getActiveProfileId());
   const [showIntake, setShowIntake] = useState(false);
   const [activeTab, setActiveTab] = useState<MainTab>('today');
@@ -114,11 +116,15 @@ export const App: React.FC = () => {
     setProfiles(next);
   };
 
-  if (!loaded) {
+  const copy = useMemo(() => getCopy(appLang), [appLang]);
+
+  if (!loaded || !splashDone) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center">
-        <BrandMark size={28} className="animate-pulse" />
-      </div>
+      <BrandSplashScreen
+        ready={loaded}
+        lang={appLang}
+        onFinished={() => setSplashDone(true)}
+      />
     );
   }
 
@@ -243,10 +249,10 @@ export const App: React.FC = () => {
         <div className="w-[min(92vw,420px)] mx-auto grid grid-cols-4 gap-1">
           {(
             [
-              { id: 'today', label: 'Today', icon: Sun },
-              { id: 'kundli', label: 'Kundli', icon: Compass },
-              { id: 'timeline', label: 'Timeline', icon: Calendar },
-              { id: 'rishi', label: 'Rishi-1', icon: MessageSquare },
+              { id: 'today', label: copy.nav.today, icon: Sun },
+              { id: 'kundli', label: copy.nav.kundli, icon: Compass },
+              { id: 'timeline', label: copy.nav.timeline, icon: Calendar },
+              { id: 'rishi', label: copy.nav.rishi, icon: MessageSquare },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;

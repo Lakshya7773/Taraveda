@@ -13,6 +13,7 @@ import { Rishi1LiveThinking } from './rishi1/Rishi1LiveThinking';
 import { AskTaraMessage } from './rishi1/AskTaraMessage';
 import type { SafeUpayaPacket } from '../lib/varshaUpayaEngine';
 import { speakText, startVoiceInput, stopOfflineSpeech } from '../lib/voiceEngine';
+import { getCopy } from '../locales';
 
 interface RishiTabProps {
   profile: BirthProfile;
@@ -409,12 +410,8 @@ export const RishiTab: React.FC<RishiTabProps> = ({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                lang === 'hi'
-                  ? 'कुंडली से कुछ भी पूछें, या "What if..." आज़माएं...'
-                  : "Ask Rishi-1 anything, or counter with 'What if...'"
-              }
-              className="flex-1 min-h-[46px] px-4 rounded-2xl border text-sm outline-none"
+              placeholder={getCopy(lang === 'hi' ? 'hi' : 'en').rishi.placeholder}
+              className="flex-1 min-w-0 min-h-[46px] px-3.5 rounded-2xl border text-sm outline-none"
               style={{
                 backgroundColor: 'var(--bg-card)',
                 borderColor: 'var(--border-card)',
@@ -437,7 +434,7 @@ export const RishiTab: React.FC<RishiTabProps> = ({
             <button
               type="submit"
               disabled={!input.trim() || isStreaming}
-              className="tap-target pressable px-4 rounded-2xl text-[#0E111D] font-semibold flex items-center justify-center disabled:opacity-40"
+              className="tap-target pressable px-3.5 rounded-2xl text-[#0E111D] font-semibold flex items-center justify-center shrink-0 disabled:opacity-40"
               style={{ backgroundColor: '#D4AF37' }}
               aria-label="Send question"
             >

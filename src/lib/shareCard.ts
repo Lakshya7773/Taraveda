@@ -101,7 +101,7 @@ export async function generatePrivacySafeShareCard(
   // Footer
   ctx.fillStyle = '#15803D';
   ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('✓ Deterministic Lahiri (Chitra Paksha) Ephemeris', 96, height - 105);
+  ctx.fillText('TaraVeda • Your Planetary Mentor', 96, height - 105);
 
   ctx.fillStyle = '#57534E';
   ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';

@@ -33,6 +33,7 @@ import { evaluateSamudrikaShastra, type SamudrikaReportPacket } from '../lib/sam
 import { generatePlainLanguageBlueprint } from '../lib/plainLanguageNarrator';
 import { generatePrivacySafeShareCard } from '../lib/shareCard';
 import { speakText, stopOfflineSpeech } from '../lib/voiceEngine';
+import { getCopy } from '../locales';
 import {
   getMalaCount,
   loadCalibrations,
@@ -77,6 +78,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [samudrikaOpen, setSamudrikaOpen] = useState(false);
   const [matchOpen, setMatchOpen] = useState(false);
   const [samudrikaReport, setSamudrikaReport] = useState<SamudrikaReportPacket | null>(null);
+
+  const copy = useMemo(() => getCopy(lang), [lang]);
 
   useEffect(() => {
     setTtsLang(lang === 'hi' ? 'hi-IN' : 'en-IN');
@@ -328,10 +331,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </div>
           <div>
             <div className="text-sm font-semibold text-[#F5F2EB]">
-              {lang === 'hi' ? 'सामुद्रिक स्कैन' : 'Samudrika Scan'}
+              {copy.today.samudrikaTitle}
             </div>
             <div className="text-[11px] text-[#A9B1C7] mt-0.5 leading-snug">
-              {lang === 'hi' ? 'हस्त व मुख लक्षण • फ़ोटो सुरक्षित नहीं' : 'Palm & Face • Photo discarded'}
+              {copy.today.samudrikaSub}
             </div>
           </div>
         </button>
@@ -349,15 +352,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               <Heart className="w-4 h-4" strokeWidth={1.85} aria-hidden="true" />
             </span>
             <span className="text-[10px] font-semibold text-[#D4AF37]">
-              36-Pt • 4-Ref
+              {copy.today.matchBadge}
             </span>
           </div>
           <div>
             <div className="text-sm font-semibold text-[#F5F2EB]">
-              {lang === 'hi' ? 'कुंडली मिलान' : 'Kundli Match'}
+              {copy.today.matchTitle}
             </div>
             <div className="text-[11px] text-[#A9B1C7] mt-0.5 leading-snug">
-              {lang === 'hi' ? 'त्रि-मांगलिक व गुण मिलान' : 'Tri-Reference Manglik & Gun-Milan'}
+              {copy.today.matchSub}
             </div>
           </div>
         </button>
