@@ -35,6 +35,8 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
   // Step 3: City Autocomplete
   const [cityQuery, setCityQuery] = useState('');
   const [selectedCity, setSelectedCity] = useState<CityRecord | null>(null);
+  const [shakeKey, setShakeKey] = useState(0);
+  const [inlineHint, setInlineHint] = useState<string | null>(null);
 
   const cityResults = useMemo(() => searchIndianCities(cityQuery, 10), [cityQuery]);
 
@@ -44,6 +46,11 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
     (timeMode === 'single'
       ? /^\d{2}:\d{2}$/.test(tob)
       : candidates.some((c) => /^\d{2}:\d{2}$/.test(c.time)));
+
+  const triggerBlocked = (msg: string) => {
+    setInlineHint(msg);
+    setShakeKey((k) => k + 1);
+  };
 
   const handleFinish = () => {
     if (!selectedCity) return;
@@ -103,36 +110,63 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
           )}
         </div>
 
-        {/* Step Indicator */}
-        <div className="flex items-center gap-2 mb-6">
-          {[1, 2, 3].map((s) => (
-            <div key={s} className="flex-1 flex flex-col gap-1">
-              <div
-                className="h-1.5 rounded-full transition-colors"
-                style={{
-                  backgroundColor:
-                    step >= s ? 'var(--accent-saffron)' : 'var(--border-card)',
-                }}
-              />
-              <span
-                className="text-[11px] font-medium"
-                style={{
-                  color: step === s ? 'var(--accent-saffron)' : 'var(--text-secondary)',
-                }}
-              >
-                {s === 1 ? '1. Identity' : s === 2 ? '2. Birth Time' : '3. Birth Place'}
-              </span>
-            </div>
-          ))}
+        {/* Uniform Connectedness Stepper (continuous track + active fill + nodes) */}
+        <div className="relative mb-6 px-2" aria-label={`Step ${step} of 3`}>
+          <div
+            className="absolute left-7 right-7 top-3.5 h-[2px]"
+            style={{ backgroundColor: 'var(--border-subtle)' }}
+            aria-hidden="true"
+          >
+            <div
+              className="h-full origin-left"
+              style={{
+                backgroundColor: 'var(--accent-gold)',
+                transform: `scaleX(${(step - 1) / 2})`,
+                transition: 'transform var(--dur-base) var(--ease-out-expo)',
+              }}
+            />
+          </div>
+          <div className="relative flex items-start justify-between">
+            {(
+              [
+                { n: 1, label: 'Identity' },
+                { n: 2, label: 'Birth Time' },
+                { n: 3, label: 'Birth Place' },
+              ] as const
+            ).map((item) => {
+              const done = step > item.n;
+              const current = step === item.n;
+              return (
+                <div key={item.n} className="flex flex-col items-center gap-1.5 w-20">
+                  <div
+                    className="w-7 h-7 rounded-full border flex items-center justify-center text-xs font-bold tabular-nums"
+                    style={{
+                      backgroundColor: done || current ? 'var(--accent-gold)' : 'var(--bg-surface)',
+                      borderColor: done || current ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                      color: done || current ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
+                      transition: 'background-color var(--dur-base) var(--ease-out-expo), border-color var(--dur-base) var(--ease-out-expo)',
+                    }}
+                  >
+                    {done ? <Check className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" /> : item.n}
+                  </div>
+                  <span
+                    className="text-[11px] font-medium text-center leading-none"
+                    style={{
+                      color: current ? 'var(--accent-gold)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {item.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Step Card */}
         <div
-          className="rounded-2xl p-5 border shadow-sm"
-          style={{
-            backgroundColor: 'var(--bg-card)',
-            borderColor: 'var(--border-card)',
-          }}
+          key={shakeKey > 0 ? `card-${step}-${shakeKey}` : `card-${step}`}
+          className={`tv-card tv-stagger ${shakeKey > 0 && inlineHint ? 'tv-shake' : ''}`}
         >
           {step === 1 && (
             <div className="space-y-5">
@@ -154,12 +188,17 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
                   <input
                     type="text"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (inlineHint) setInlineHint(null);
+                    }}
+                    enterKeyHint="next"
+                    autoComplete="name"
                     placeholder="e.g. Aarav Sharma"
-                    className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border text-base outline-none focus:ring-2"
+                    className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border text-base outline-none focus:border-[#D4AF37]"
                     style={{
                       backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-card)',
+                      borderColor: 'var(--border-subtle)',
                       color: 'var(--text-primary)',
                     }}
                   />
@@ -176,7 +215,7 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
                       key={g}
                       type="button"
                       onClick={() => setGender(g)}
-                      className="tap-target rounded-xl border text-sm font-medium capitalize transition-all"
+                      className="tap-target pressable-instant rounded-xl border text-sm font-medium capitalize"
                       style={{
                         backgroundColor:
                           gender === g ? 'var(--accent-saffron-soft)' : 'var(--bg-canvas)',
@@ -349,11 +388,13 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
                   type="text"
                   value={cityQuery}
                   onChange={(e) => setCityQuery(e.target.value)}
+                  enterKeyHint="search"
+                  autoComplete="off"
                   placeholder="Search e.g. Nathdwara, Jaipur, Mumbai..."
-                  className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border text-base outline-none"
+                  className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border text-base outline-none focus:border-[#D4AF37]"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border-card)',
+                    borderColor: 'var(--border-subtle)',
                     color: 'var(--text-primary)',
                   }}
                 />
@@ -368,7 +409,7 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
                       key={`${c.name}-${c.state}`}
                       type="button"
                       onClick={() => setSelectedCity(c)}
-                      className="w-full min-h-[46px] px-3.5 py-2 rounded-xl border flex items-center justify-between text-left transition-all"
+                      className="w-full min-h-[46px] px-3.5 py-2 rounded-xl border flex items-center justify-between text-left pressable-instant"
                       style={{
                         backgroundColor: isSel ? 'var(--accent-saffron-soft)' : 'var(--bg-canvas)',
                         borderColor: isSel ? 'var(--accent-saffron)' : 'var(--border-card)',
@@ -395,16 +436,24 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
             </div>
           )}
         </div>
+        {inlineHint && (
+          <p className="tv-inline-alert mt-3 text-xs font-medium" style={{ color: 'var(--accent-sand)' }} role="alert">
+            {inlineHint}
+          </p>
+        )}
       </div>
 
       {/* Footer Navigation */}
-      <div className="flex items-center justify-between gap-3 mt-6 pt-safe">
+      <div className="flex items-center justify-between gap-3 mt-5 pt-safe">
         {step > 1 ? (
           <button
             type="button"
-            onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-            className="tap-target px-4 py-3 rounded-xl border font-medium text-sm flex items-center gap-1.5"
-            style={{ borderColor: 'var(--border-card)', color: 'var(--text-primary)' }}
+            onClick={() => {
+              setInlineHint(null);
+              setStep((s) => (s === 3 ? 2 : 1));
+            }}
+            className="tap-target pressable px-4 py-3 rounded-xl border font-medium text-sm flex items-center gap-1.5"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)', backgroundColor: 'var(--bg-surface)' }}
           >
             <ArrowLeft className="w-4 h-4" />
             Back
@@ -416,10 +465,25 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
         {step < 3 ? (
           <button
             type="button"
-            disabled={step === 1 ? !canProceedStep1 : !canProceedStep2}
-            onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
-            className="tap-target pressable px-6 py-3 rounded-xl font-semibold text-sm text-white flex items-center gap-2 disabled:opacity-40"
-            style={{ backgroundColor: 'var(--accent-saffron-fill)' }}
+            aria-disabled={step === 1 ? !canProceedStep1 : !canProceedStep2}
+            onClick={() => {
+              if (step === 1 && !canProceedStep1) {
+                triggerBlocked('Enter at least 2 characters for the chart name.');
+                return;
+              }
+              if (step === 2 && !canProceedStep2) {
+                triggerBlocked('Enter a valid birth date and time to continue.');
+                return;
+              }
+              setInlineHint(null);
+              setStep((s) => (s === 1 ? 2 : 3));
+            }}
+            className="tap-target pressable px-6 py-3 rounded-xl font-semibold text-sm flex items-center gap-2"
+            style={{
+              backgroundColor: 'var(--accent-gold)',
+              color: 'var(--accent-gold-ink)',
+              opacity: (step === 1 ? canProceedStep1 : canProceedStep2) ? 1 : 0.48,
+            }}
           >
             Continue
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -429,8 +493,8 @@ export const IntakeFlow: React.FC<IntakeFlowProps> = ({
             type="button"
             disabled={!selectedCity}
             onClick={handleFinish}
-            className="tap-target pressable px-6 py-3 rounded-xl font-semibold text-sm text-white flex items-center gap-2 disabled:opacity-40"
-            style={{ backgroundColor: 'var(--accent-sage)' }}
+            className="tap-target pressable px-6 py-3 rounded-xl font-semibold text-sm flex items-center gap-2 disabled:opacity-40"
+            style={{ backgroundColor: 'var(--accent-sage)', color: '#0B0F17' }}
           >
             <Check className="w-4 h-4" aria-hidden="true" />
             Generate Kundli

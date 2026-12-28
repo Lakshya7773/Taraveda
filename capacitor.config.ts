@@ -18,7 +18,7 @@ const config: CapacitorConfig = {
     },
     SplashScreen: {
       launchAutoHide: true,
-      backgroundColor: '#0E111D',
+      backgroundColor: '#0B0F17',
       showSpinner: false,
     },
     LocalNotifications: {

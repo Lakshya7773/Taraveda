@@ -22,9 +22,9 @@ export const Rishi1UpayaCard: React.FC<Rishi1UpayaCardProps> = ({ upaya }) => {
     <div
       className="rounded-2xl p-3.5 border space-y-2.5 mt-2.5"
       style={{
-        backgroundColor: '#0E111D',
-        borderColor: 'rgba(212, 175, 55, 0.28)',
-        color: '#F8FAFC',
+        backgroundColor: 'var(--bg-canvas)',
+        borderColor: 'var(--border-gold)',
+        color: 'var(--text-primary)',
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

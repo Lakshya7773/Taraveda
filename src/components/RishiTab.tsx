@@ -243,10 +243,10 @@ export const RishiTab: React.FC<RishiTabProps> = ({
             type="button"
             onClick={() => setMode('acharya')}
             aria-pressed={mode === 'acharya'}
-            className="tap-target pressable px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"
+            className="tap-target pressable-instant px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"
             style={{
-              backgroundColor: mode === 'acharya' ? 'var(--accent-saffron-fill)' : 'transparent',
-              color: mode === 'acharya' ? '#FFFFFF' : 'var(--text-secondary)',
+              backgroundColor: mode === 'acharya' ? 'var(--accent-gold)' : 'transparent',
+              color: mode === 'acharya' ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
             }}
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -256,10 +256,10 @@ export const RishiTab: React.FC<RishiTabProps> = ({
             type="button"
             onClick={() => setMode('match')}
             aria-pressed={mode === 'match'}
-            className="tap-target pressable px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"
+            className="tap-target pressable-instant px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"
             style={{
-              backgroundColor: mode === 'match' ? 'var(--accent-saffron-fill)' : 'transparent',
-              color: mode === 'match' ? '#FFFFFF' : 'var(--text-secondary)',
+              backgroundColor: mode === 'match' ? 'var(--accent-gold)' : 'transparent',
+              color: mode === 'match' ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
             }}
           >
             <Heart className="w-3.5 h-3.5" aria-hidden="true" />
@@ -301,10 +301,10 @@ export const RishiTab: React.FC<RishiTabProps> = ({
                   type="button"
                   onClick={() => setLang(l.id)}
                   aria-pressed={lang === l.id}
-                  className="tap-target pressable px-2.5 py-1 text-xs font-semibold"
+                  className="tap-target pressable-instant px-2.5 py-1 text-xs font-semibold"
                   style={{
-                    backgroundColor: lang === l.id ? 'var(--accent-saffron-fill)' : 'transparent',
-                    color: lang === l.id ? '#FFFFFF' : 'var(--text-secondary)',
+                    backgroundColor: lang === l.id ? 'var(--accent-gold)' : 'transparent',
+                    color: lang === l.id ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
                   }}
                 >
                   {l.label}
@@ -385,9 +385,9 @@ export const RishiTab: React.FC<RishiTabProps> = ({
                     className="w-full max-w-[min(92%,100%)] min-w-0 rounded-3xl p-[var(--fluid-card-pad)] border text-sm leading-relaxed"
                     style={{
                       backgroundColor:
-                        m.role === 'user' ? 'var(--accent-saffron-fill)' : 'var(--bg-card)',
-                      borderColor: 'var(--border-card)',
-                      color: m.role === 'user' ? '#FFFFFF' : 'var(--text-primary)',
+                        m.role === 'user' ? 'var(--accent-gold)' : 'var(--bg-surface)',
+                      borderColor: m.role === 'user' ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                      color: m.role === 'user' ? 'var(--accent-gold-ink)' : 'var(--text-primary)',
                     }}
                   >
                     {m.stage1 ? <Rishi1LiveThinking /> : <div>{renderFormattedText(m.text)}</div>}

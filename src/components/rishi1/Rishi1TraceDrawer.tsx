@@ -25,17 +25,18 @@ export const Rishi1TraceDrawer: React.FC<Rishi1TraceDrawerProps> = ({
     <SpringBottomSheet
       open={open}
       onClose={onClose}
+      noPadding
       ariaLabel="Rishi-1 Classical Verification Trace"
     >
       <div
-        className="-m-5 -mt-3 p-[var(--fluid-card-pad)] pb-[calc(var(--safe-bottom)+1rem)] rounded-t-3xl space-y-4 max-h-[88dvh] overflow-y-auto overscroll-contain"
+        className="p-[var(--fluid-card-pad)] pt-0 pb-[calc(var(--safe-bottom)+1rem)] space-y-4 max-h-[85dvh] overflow-y-auto overscroll-contain"
         style={{
-          backgroundColor: '#0E111D',
-          color: '#F8FAFC',
+          backgroundColor: 'var(--bg-canvas)',
+          color: 'var(--text-primary)',
         }}
       >
         {/* Sticky Header */}
-        <div className="sticky top-0 z-10 pt-1 pb-2 -mx-1 px-1 space-y-3" style={{ backgroundColor: '#0E111D' }}>
+        <div className="sticky top-0 z-10 pt-1 pb-2.5 space-y-3 border-b" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest" style={{ color: '#D4AF37' }}>
@@ -67,12 +68,12 @@ export const Rishi1TraceDrawer: React.FC<Rishi1TraceDrawerProps> = ({
           </button>
         </div>
 
-        {/* 3-Pill Segmented Inspector */}
+        {/* 3-Pill Segmented Inspector (instant 0ms switch) */}
         <div
-          className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl border"
+          className="grid grid-cols-3 gap-1 p-1 rounded-2xl border"
           style={{
-            backgroundColor: 'rgba(24, 29, 48, 0.72)',
-            borderColor: 'rgba(212, 175, 55, 0.22)',
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
           }}
         >
           {(
@@ -89,10 +90,10 @@ export const Rishi1TraceDrawer: React.FC<Rishi1TraceDrawerProps> = ({
                 type="button"
                 onClick={() => setTab(t.id)}
                 aria-pressed={active}
-                className="tap-target pressable min-w-0 px-2 py-2 rounded-xl text-[11px] font-semibold text-center leading-tight"
+                className="tap-target pressable-instant min-w-0 px-2 py-2 rounded-xl text-[11px] font-semibold text-center leading-tight"
                 style={{
-                  backgroundColor: active ? '#D4AF37' : 'transparent',
-                  color: active ? '#0E111D' : '#CBD5E1',
+                  backgroundColor: active ? 'var(--accent-gold)' : 'transparent',
+                  color: active ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
                 }}
               >
                 <span className="tv-pill-text block">{t.label}</span>

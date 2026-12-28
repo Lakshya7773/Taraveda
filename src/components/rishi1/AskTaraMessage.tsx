@@ -27,6 +27,7 @@ function renderCleanConversationalText(text: string): React.ReactNode {
   return text.split('\n').map((line, lIdx) => {
     const trimmed = line.trim();
     if (!trimmed) return <div key={lIdx} className="h-2" />;
+    if (trimmed === '•' || trimmed === '-' || trimmed === '• ') return null;
     const isBullet = trimmed.startsWith('•') || trimmed.startsWith('- ');
     const parts = trimmed.split(/(\*\*[^*]+\*\*)/g);
     return (
@@ -67,19 +68,19 @@ export const AskTaraMessage: React.FC<AskTaraMessageProps> = ({
 }) => {
   const proofPillLabel =
     lang === 'hi'
-      ? `✦ Rishi-1 द्वारा सत्यापित • शास्त्रीय प्रमाण देखें`
-      : `✦ Verified by Rishi-1 • Tap to view classical proof`;
+      ? `Rishi-1 द्वारा सत्यापित • शास्त्रीय प्रमाण देखें`
+      : `Verified by Rishi-1 • Classical Proof`;
 
   return (
     <div
-      className="w-full max-w-[min(94%,100%)] min-w-0 rounded-3xl p-[var(--fluid-card-pad)] border text-sm"
+      className="w-full max-w-[min(94%,100%)] min-w-0 rounded-3xl p-[var(--fluid-card-pad)] border text-sm tv-stagger"
       style={{
-        backgroundColor: kind === 'crisis' ? 'var(--accent-kumkum-soft)' : '#0E111D',
+        backgroundColor: kind === 'crisis' ? 'var(--accent-kumkum-soft)' : 'var(--bg-surface)',
         borderColor:
           kind === 'crisis' || kind === 'firewall'
             ? 'var(--accent-kumkum)'
-            : 'rgba(212, 175, 55, 0.24)',
-        color: kind === 'crisis' ? 'var(--text-primary)' : '#E2E8F0',
+            : 'var(--border-gold)',
+        color: 'var(--text-primary)',
       }}
     >
       {kind === 'firewall' && (

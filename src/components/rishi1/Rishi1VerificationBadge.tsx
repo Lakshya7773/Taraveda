@@ -15,18 +15,18 @@ export const Rishi1VerificationBadge: React.FC<Rishi1VerificationBadgeProps> = (
 }) => {
   const label =
     lang === 'hi'
-      ? `✦ Rishi-1 द्वारा सत्यापित • ${packet.convergence_score} संरेखण`
-      : `✦ Verified by Rishi-1 • ${packet.convergence_score} Convergence`;
+      ? `Rishi-1 द्वारा सत्यापित • ${packet.convergence_score} संरेखण`
+      : `Verified by Rishi-1 • ${packet.convergence_score} Convergence`;
 
   return (
     <button
       type="button"
       onClick={onOpenTrace}
-      className="tap-target pressable tv-pill px-3 py-1.5 text-[var(--text-micro)] font-semibold border transition-colors text-left"
+      className="tap-target pressable-instant tv-pill px-3 py-1.5 text-[var(--text-micro)] font-semibold border text-left"
       style={{
-        backgroundColor: 'rgba(24, 29, 48, 0.88)',
-        borderColor: 'rgba(212, 175, 55, 0.38)',
-        color: '#D4AF37',
+        backgroundColor: 'var(--bg-elevated)',
+        borderColor: 'var(--border-gold)',
+        color: 'var(--accent-gold)',
       }}
     >
       <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

@@ -142,10 +142,10 @@ export const TimelineCalendarView: React.FC<TimelineCalendarViewProps> = ({
                 type="button"
                 onClick={() => setLang(l.id)}
                 aria-pressed={lang === l.id}
-                className="tap-target pressable px-2.5 py-1 text-xs font-semibold"
+                className="tap-target pressable-instant px-2.5 py-1 text-xs font-semibold"
                 style={{
-                  backgroundColor: lang === l.id ? 'var(--accent-saffron-fill)' : 'transparent',
-                  color: lang === l.id ? '#FFFFFF' : 'var(--text-secondary)',
+                  backgroundColor: lang === l.id ? 'var(--accent-gold)' : 'transparent',
+                  color: lang === l.id ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
                 }}
               >
                 {l.label}
@@ -169,11 +169,11 @@ export const TimelineCalendarView: React.FC<TimelineCalendarViewProps> = ({
               type="button"
               onClick={() => setCalMode(m.id)}
               aria-pressed={calMode === m.id}
-              className="tap-target pressable min-w-0 px-2 py-1.5 rounded-xl border text-[var(--text-micro)] font-semibold leading-tight"
+              className="tap-target pressable-instant min-w-0 px-2 py-1.5 rounded-xl border text-[var(--text-micro)] font-semibold leading-tight"
               style={{
-                backgroundColor: calMode === m.id ? 'var(--accent-saffron-fill)' : 'var(--bg-canvas)',
-                borderColor: calMode === m.id ? 'var(--accent-saffron-fill)' : 'var(--border-card)',
-                color: calMode === m.id ? '#FFFFFF' : 'var(--text-primary)',
+                backgroundColor: calMode === m.id ? 'var(--accent-gold)' : 'var(--bg-canvas)',
+                borderColor: calMode === m.id ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                color: calMode === m.id ? 'var(--accent-gold-ink)' : 'var(--text-primary)',
               }}
             >
               <span className="tv-pill-text block">{m.label}</span>

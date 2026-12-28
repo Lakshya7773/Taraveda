@@ -287,15 +287,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           >
             Rahu {panchang.rahuKaal.start}–{panchang.rahuKaal.end}
           </span>
-          <button
-            type="button"
-            onClick={handleShareCard}
-            className="tv-pill pressable border tv-parchment-card font-semibold"
-            aria-label="Share 4:5 Card"
-          >
-            <Share2 className="w-3 h-3" aria-hidden="true" />
-            <span>Share Parchment</span>
-          </button>
         </div>
         {statusMsg && (
           <p className="text-xs text-[#10B981]">{statusMsg}</p>
@@ -370,35 +361,41 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         <SamudrikaReportCard profileName={profile.name} report={samudrikaReport} />
       )}
 
-      {/* 4. DOMAIN QUICK-ASK STRIP */}
-      <section className="space-y-2">
+      {/* 4. DOMAIN QUICK-ASK CAROUSEL (Closure / Peek Rule: ~32% next card visible) */}
+      <section className="space-y-2 tv-stagger" style={{ animationDelay: '90ms' }}>
         <div className="flex items-center justify-between px-1">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-[#A9B1C7]">
-            {lang === 'hi' ? 'ऋषि-1 से तुरंत पूछें' : 'Quick-Ask Rishi-1'}
+          <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: 'var(--text-secondary)' }}>
+            {copy.today.quickAskHeader}
           </span>
           <button
             type="button"
             onClick={onAskRishi}
-            className="text-[11px] font-semibold text-[#D4AF37] pressable"
+            className="text-[11px] font-semibold pressable-instant"
+            style={{ color: 'var(--accent-gold)' }}
           >
-            {lang === 'hi' ? 'चैट खोलें →' : 'Open Mentor →'}
+            {copy.today.openMentor}
           </button>
         </div>
-        <div className="flex flex-wrap gap-2 pb-1 no-print">
+        <div className="tv-peek-carousel no-print" data-peek-carousel="true">
           {domainQuickAsks.map((item) => (
             <button
               key={item.label}
               type="button"
               onClick={() => onQuickAsk(item.prompt)}
-              className="tv-pill pressable border text-xs font-medium"
+              className="tv-peek-item pressable-instant px-3.5 py-3 rounded-2xl border text-left flex items-center gap-2.5 min-h-[52px]"
               style={{
-                backgroundColor: 'rgba(21, 26, 44, 0.85)',
-                borderColor: 'rgba(212, 175, 55, 0.22)',
-                color: '#E8DEC8',
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--accent-sand)',
               }}
             >
-              <MessageSquare className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" aria-hidden="true" />
-              <span className="tv-pill-text">{item.label}</span>
+              <span
+                className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--accent-saffron-soft)', color: 'var(--accent-gold)' }}
+              >
+                <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+              </span>
+              <span className="text-xs font-semibold leading-snug line-clamp-2">{item.label}</span>
             </button>
           ))}
         </div>
@@ -421,8 +418,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
         <div className="h-2 w-full rounded-full overflow-hidden bg-white/10">
           <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{ width: `${adProgressPct}%`, backgroundColor: '#D4AF37' }}
+            className="h-full w-full origin-left rounded-full"
+            style={{
+              backgroundColor: 'var(--accent-gold)',
+              transform: `scaleX(${adProgressPct / 100})`,
+              transition: 'transform var(--dur-slow) var(--ease-out-expo)',
+            }}
           />
         </div>
 
@@ -469,10 +470,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                     type="button"
                     onClick={() => setTtsLang(l)}
                     aria-pressed={ttsLang === l}
-                    className="tap-target pressable px-3 py-1 text-xs font-semibold"
+                    className="tap-target pressable-instant px-3 py-1 text-xs font-semibold"
                     style={{
-                      backgroundColor: ttsLang === l ? 'var(--accent-saffron-fill)' : 'transparent',
-                      color: ttsLang === l ? '#FFFFFF' : 'var(--text-secondary)',
+                      backgroundColor: ttsLang === l ? 'var(--accent-gold)' : 'transparent',
+                      color: ttsLang === l ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
                     }}
                   >
                     {l === 'en-IN' ? 'EN Voice' : 'हिन्दी Voice'}
@@ -487,6 +488,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               >
                 <Bell className="w-4 h-4" aria-hidden="true" />
                 Test &amp; 7 AM Alert
+              </button>
+              <button
+                type="button"
+                onClick={handleShareCard}
+                className="tap-target pressable px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"
+                style={{ borderColor: 'var(--border-gold)', color: 'var(--accent-sand)' }}
+              >
+                <Share2 className="w-4 h-4" aria-hidden="true" />
+                Share 4:5 Card
               </button>
             </div>
 

@@ -263,9 +263,9 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 aria-current={active ? 'page' : undefined}
-                className="tap-target pressable min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl"
+                className="tap-target pressable-instant min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl"
                 style={{
-                  color: active ? 'var(--accent-saffron)' : 'var(--text-secondary)',
+                  color: active ? 'var(--accent-gold)' : 'var(--text-secondary)',
                   backgroundColor: active ? 'var(--accent-saffron-soft)' : 'transparent',
                 }}
               >

@@ -77,10 +77,10 @@ export const MatchTab: React.FC<MatchTabProps> = ({
                   type="button"
                   onClick={() => setPartnerMode(m)}
                   aria-pressed={partnerMode === m}
-                  className="tap-target pressable px-3 py-1.5 text-xs font-semibold capitalize"
+                  className="tap-target pressable-instant px-3 py-1.5 text-xs font-semibold capitalize"
                   style={{
-                    backgroundColor: partnerMode === m ? 'var(--accent-saffron-fill)' : 'transparent',
-                    color: partnerMode === m ? '#FFFFFF' : 'var(--text-secondary)',
+                    backgroundColor: partnerMode === m ? 'var(--accent-gold)' : 'transparent',
+                    color: partnerMode === m ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
                   }}
                 >
                   {m}

@@ -79,11 +79,11 @@ export const SamudrikaReportCard: React.FC<SamudrikaReportCardProps> = ({
 
   return (
     <div
-      className="rounded-3xl p-[var(--fluid-card-pad)] border space-y-3 min-w-0"
+      className="tv-card space-y-3 min-w-0"
       style={{
-        backgroundColor: '#0E111D',
-        borderColor: 'rgba(212, 175, 55, 0.28)',
-        color: '#F8FAFC',
+        backgroundColor: 'var(--bg-surface)',
+        borderColor: 'var(--border-gold)',
+        color: 'var(--text-primary)',
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

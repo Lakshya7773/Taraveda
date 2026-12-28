@@ -38,6 +38,7 @@ async function auditScreen(page, label, findings) {
     }
 
     for (const el of document.querySelectorAll('.tv-pill, button')) {
+      if (el.closest('[data-peek-carousel="true"]')) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       if (r.right > window.innerWidth + 2) {
@@ -60,8 +61,8 @@ async function auditScreen(page, label, findings) {
     return { bodyBg, docOverflow, clipped, lightCards, smallNavBtns };
   });
 
-  if (res.bodyBg !== 'rgb(14, 17, 29)') {
-    findings.push(`[${label}] body background mismatch: ${res.bodyBg} (expected rgb(14, 17, 29))`);
+  if (res.bodyBg !== 'rgb(11, 15, 23)') {
+    findings.push(`[${label}] body background mismatch: ${res.bodyBg} (expected rgb(11, 15, 23))`);
   }
   if (res.docOverflow > 1) {
     findings.push(`[${label}] Horizontal overflow: ${res.docOverflow}px`);

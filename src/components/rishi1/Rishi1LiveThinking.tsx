@@ -20,11 +20,11 @@ export const Rishi1LiveThinking: React.FC = () => {
 
   return (
     <div
-      className="rounded-2xl p-3.5 border space-y-2"
+      className="rounded-2xl p-3.5 border space-y-2 tv-stagger"
       style={{
-        backgroundColor: 'rgba(24, 29, 48, 0.92)',
-        borderColor: 'rgba(212, 175, 55, 0.28)',
-        color: '#F8FAFC',
+        backgroundColor: 'var(--bg-surface)',
+        borderColor: 'var(--border-gold)',
+        color: 'var(--text-primary)',
       }}
     >
       <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest" style={{ color: '#D4AF37' }}>

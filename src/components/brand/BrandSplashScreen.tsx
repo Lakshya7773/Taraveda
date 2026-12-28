@@ -135,7 +135,7 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
             <img
               src="/brand/taraveda-emblem.png"
               alt="TaraVeda Emblem"
-              className="w-full h-full object-contain rounded-full"
+              className="w-full h-full object-contain rounded-full mix-blend-screen"
             />
           </div>
         </div>
@@ -186,9 +186,9 @@ export const BrandSplashScreen: React.FC<BrandSplashScreenProps> = ({
             borderColor: 'rgba(212, 175, 55, 0.28)',
           }}
         >
-          <div className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] uppercase text-[#D4AF37]">
+          <div className="inline-flex items-center justify-center gap-1.5 text-[9.5px] font-bold tracking-[0.06em] uppercase text-[#D4AF37] whitespace-nowrap">
             <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
-            <span>RISHI-1 DETERMINISTIC ENGINE • 5 CLASSICAL CANONS</span>
+            <span>RISHI-1 DETERMINISTIC ENGINE • 5 CANONS</span>
           </div>
           <div className="text-[9.5px] text-[#A9B1C7] leading-tight mt-0.5">
             Brihat Parashara Hora Shastra • Phaladeepika • Jaimini Sutras • Brihat Samhita • Prashna Tajika

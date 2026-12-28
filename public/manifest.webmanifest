@@ -4,8 +4,8 @@
   "description": "Deterministic JPL DE440 Vedic Astrology, Panchang & Rishi-1 Planetary Mentor",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0E111D",
-  "theme_color": "#0E111D",
+  "background_color": "#0B0F17",
+  "theme_color": "#0B0F17",
   "icons": [
     {
       "src": "/icon-192.png",

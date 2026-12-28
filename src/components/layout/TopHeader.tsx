@@ -51,8 +51,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             onClick={() => setProfileSheetOpen(true)}
             className="pressable min-h-[44px] flex items-center gap-2 min-w-0 pr-2.5 pl-1.5 py-1 rounded-full border"
             style={{
-              backgroundColor: 'rgba(21, 26, 44, 0.85)',
-              borderColor: 'rgba(212, 175, 55, 0.24)',
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-gold)',
             }}
             aria-label="Open Profile Vault"
           >
@@ -83,11 +83,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <button
               type="button"
               onClick={onToggleLang}
-              className="tap-target pressable px-3 rounded-full border text-xs font-semibold flex items-center justify-center"
+              className="tap-target pressable-instant px-3 rounded-full border text-xs font-semibold flex items-center justify-center"
               style={{
-                backgroundColor: 'rgba(21, 26, 44, 0.85)',
-                borderColor: 'rgba(212, 175, 55, 0.24)',
-                color: '#E8DEC8',
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--accent-sand)',
               }}
               aria-label={lang === 'en' ? 'Switch language to Hindi' : 'Switch language to English'}
             >
@@ -201,7 +201,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 }}
               >
                 <Plus className="w-4 h-4 text-[#D4AF37]" strokeWidth={2} aria-hidden="true" />
-                <span>{lang === 'hi' ? 'नई कुंडली जोड़ें' : '+ Add Birth Chart'}</span>
+                <span>{lang === 'hi' ? 'नई कुंडली जोड़ें' : 'Add Birth Chart'}</span>
               </button>
             )}
 

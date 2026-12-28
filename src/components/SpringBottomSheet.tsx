@@ -4,6 +4,7 @@ interface SpringBottomSheetProps {
   open: boolean;
   onClose: () => void;
   ariaLabel: string;
+  noPadding?: boolean;
   children: React.ReactNode;
 }
 
@@ -23,6 +24,7 @@ export const SpringBottomSheet: React.FC<SpringBottomSheetProps> = ({
   open,
   onClose,
   ariaLabel,
+  noPadding = false,
   children,
 }) => {
   const [translateY, setTranslateY] = useState(480);
@@ -152,30 +154,39 @@ export const SpringBottomSheet: React.FC<SpringBottomSheetProps> = ({
       aria-modal="true"
       aria-label={ariaLabel}
       className="fixed inset-0 z-50 flex items-end justify-center no-print"
-      style={{ backgroundColor: `rgba(0, 0, 0, ${0.46 * backdropOpacity})` }}
+      style={{
+        backgroundColor: `rgba(0, 0, 0, ${0.72 * backdropOpacity})`,
+        backdropFilter: backdropOpacity > 0.05 ? `blur(${Math.round(backdropOpacity * 4)}px)` : 'none',
+        WebkitBackdropFilter: backdropOpacity > 0.05 ? `blur(${Math.round(backdropOpacity * 4)}px)` : 'none',
+      }}
       onClick={() => animateTo(480, 0, onClose)}
     >
       <div
         ref={sheetRef}
-        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-3xl p-[var(--fluid-card-pad)] pt-3 border-t shadow-2xl pb-[calc(var(--safe-bottom)+1rem)]"
+        className={`w-full max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-3xl border-t shadow-2xl ${
+          noPadding
+            ? 'pb-[var(--safe-bottom)]'
+            : 'p-[var(--fluid-card-pad)] pt-2 pb-[calc(var(--safe-bottom)+1rem)]'
+        }`}
         style={{
-          backgroundColor: 'var(--bg-card)',
-          borderColor: 'var(--border-card)',
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
           transform: `translate3d(0, ${translateY}px, 0)`,
-          touchAction: 'none',
+          boxShadow: 'inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 -16px 40px rgba(0, 0, 0, 0.55)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Drag Handle */}
+        {/* Drag Handle (isolated touchAction: 'none' so body scrolls freely) */}
         <div
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className="w-full py-2 flex justify-center cursor-grab active:cursor-grabbing"
+          className="w-full py-2.5 flex justify-center cursor-grab active:cursor-grabbing"
+          style={{ touchAction: 'none' }}
         >
           <div
-            className="w-10 h-1.5 rounded-full opacity-40"
+            className="w-10 h-1 rounded-full opacity-40"
             style={{ backgroundColor: 'var(--text-secondary)' }}
           />
         </div>

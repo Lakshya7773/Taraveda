@@ -119,16 +119,17 @@ export const Rishi1DailySpotlight: React.FC<Rishi1DailySpotlightProps> = ({
 
   return (
     <section
-      className="rounded-3xl p-5 border space-y-3"
+      className="tv-card tv-stagger space-y-3"
       style={{
-        backgroundColor: 'rgba(24, 29, 48, 0.92)',
-        borderColor: 'rgba(212, 175, 55, 0.28)',
-        color: '#F8FAFC',
+        animationDelay: '30ms',
+        backgroundColor: 'var(--bg-surface)',
+        borderColor: 'var(--border-gold)',
+        color: 'var(--text-primary)',
       }}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest" style={{ color: '#D4AF37' }}>
-          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap" style={{ color: 'var(--accent-gold)' }}>
+          <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           Rishi-1 Spotlight
         </div>
         <Rishi1VerificationBadge packet={packet} onOpenTrace={onOpenTrace} />

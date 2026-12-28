@@ -234,10 +234,10 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                 type="button"
                 onClick={() => onChartStyleChange(st)}
                 aria-pressed={chartStyle === st}
-                className="tap-target pressable px-3.5 py-1.5 text-xs font-semibold capitalize"
+                className="tap-target pressable-instant px-3.5 py-1.5 text-xs font-semibold capitalize"
                 style={{
-                  backgroundColor: chartStyle === st ? 'var(--accent-saffron-fill)' : 'transparent',
-                  color: chartStyle === st ? '#FFFFFF' : 'var(--text-secondary)',
+                  backgroundColor: chartStyle === st ? 'var(--accent-gold)' : 'transparent',
+                  color: chartStyle === st ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
                 }}
               >
                 {st} Indian
@@ -410,11 +410,11 @@ export const KundliTab: React.FC<KundliTabProps> = ({
             type="button"
             onClick={() => setSubTab(t.id)}
             aria-pressed={subTab === t.id}
-            className="tap-target pressable shrink-0 tv-pill px-4 py-2 border text-xs font-semibold"
+            className="tap-target pressable-instant shrink-0 tv-pill px-4 py-2 border text-xs font-semibold"
             style={{
-              backgroundColor: subTab === t.id ? 'var(--accent-saffron-fill)' : 'var(--bg-card)',
-              borderColor: subTab === t.id ? 'var(--accent-saffron-fill)' : 'var(--border-card)',
-              color: subTab === t.id ? '#FFFFFF' : 'var(--text-primary)',
+              backgroundColor: subTab === t.id ? 'var(--accent-gold)' : 'var(--bg-surface)',
+              borderColor: subTab === t.id ? 'var(--accent-gold)' : 'var(--border-subtle)',
+              color: subTab === t.id ? 'var(--accent-gold-ink)' : 'var(--text-primary)',
             }}
           >
             {t.label}
@@ -440,10 +440,13 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                 speakText(fullText, 'en-IN', (st) => setIsSpeakingSummary(st === 'speaking'));
               }}
               aria-pressed={isSpeakingSummary}
-              className={`tap-target pressable px-3.5 py-2 rounded-2xl text-xs font-semibold text-white flex items-center gap-1.5 ${
+              className={`tap-target pressable px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5 ${
                 isSpeakingSummary ? 'animate-pulse' : ''
               }`}
-              style={{ backgroundColor: isSpeakingSummary ? 'var(--accent-kumkum)' : 'var(--accent-saffron-fill)' }}
+              style={{
+                backgroundColor: isSpeakingSummary ? 'var(--accent-kumkum)' : 'var(--accent-gold)',
+                color: 'var(--accent-gold-ink)',
+              }}
             >
               {isSpeakingSummary ? (
                 <VolumeX className="w-4 h-4" aria-hidden="true" />
@@ -600,10 +603,10 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                     type="button"
                     onClick={() => setSelectedVarga(vid)}
                     aria-pressed={selectedVarga === vid}
-                    className="tap-target pressable px-3.5 py-1.5 text-xs font-semibold"
+                    className="tap-target pressable-instant px-3.5 py-1.5 text-xs font-semibold"
                     style={{
-                      backgroundColor: selectedVarga === vid ? 'var(--accent-saffron-fill)' : 'transparent',
-                      color: selectedVarga === vid ? '#FFFFFF' : 'var(--text-secondary)',
+                      backgroundColor: selectedVarga === vid ? 'var(--accent-gold)' : 'transparent',
+                      color: selectedVarga === vid ? 'var(--accent-gold-ink)' : 'var(--text-secondary)',
                     }}
                   >
                     {vid === 'D9' ? 'D9 Navamsa' : 'D10 Dashamsa'}
@@ -844,8 +847,8 @@ export const KundliTab: React.FC<KundliTabProps> = ({
             <button
               type="button"
               onClick={handleRunBtr}
-              className="tap-target pressable w-full px-4 py-3 rounded-2xl font-semibold text-sm text-white flex items-center justify-center gap-2"
-              style={{ backgroundColor: 'var(--accent-saffron-fill)' }}
+              className="tap-target pressable w-full px-4 py-3 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2"
+              style={{ backgroundColor: 'var(--accent-gold)', color: 'var(--accent-gold-ink)' }}
             >
               <Sparkles className="w-4 h-4" aria-hidden="true" />
               Backtest &amp; Score Birth Minutes
@@ -938,8 +941,8 @@ export const KundliTab: React.FC<KundliTabProps> = ({
                 setSelectedHouse(null);
                 onAskRishiAboutHouse(hNum);
               }}
-              className="tap-target pressable w-full mt-2 px-4 py-3 rounded-2xl font-semibold text-sm text-white flex items-center justify-center gap-2"
-              style={{ backgroundColor: 'var(--accent-saffron-fill)' }}
+              className="tap-target pressable w-full mt-2 px-4 py-3 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2"
+              style={{ backgroundColor: 'var(--accent-gold)', color: 'var(--accent-gold-ink)' }}
             >
               <MessageSquare className="w-4 h-4" aria-hidden="true" />
               Ask Rishi-1 about House {selectedHouse.house}
